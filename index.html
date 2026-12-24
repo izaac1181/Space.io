@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#07131c">
   <title>WAYFARER — A stranded-planet survival game</title>
   <style>
@@ -76,6 +76,7 @@
     }
     .action.secondary:hover { background: rgba(103,229,221,.13); }
     .action:disabled { opacity: .35; cursor: not-allowed; transform: none; }
+    .touch-option { min-width: 190px; }
     .menu-foot { margin-top: 26px; color: #78918f; font-size: 11px; }
     #hud {
       position: fixed; z-index: 4; inset: 0; padding: 26px 30px;
@@ -91,6 +92,11 @@
     .meter span { display: block; height: 100%; background: var(--cyan); transition: width .25s; }
     .meter.warning span { background: var(--orange); }
     .vital b { font: 10px ui-monospace, monospace; text-align: right; }
+    .hud-touch-toggle {
+      margin-top: 7px; padding: 5px 8px; border: 1px solid var(--line);
+      background: rgba(5, 17, 24, .65); color: var(--cyan);
+      font-size: 9px; letter-spacing: .08em; pointer-events: auto;
+    }
     .hud-bottom { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; }
     .objective { max-width: 380px; padding: 15px 18px; }
     .objective h2 { margin: 5px 0 5px; font-size: 17px; font-weight: 500; }
@@ -141,6 +147,56 @@
       color: rgba(221,239,235,.73); font-size: 10px; letter-spacing: .08em;
       pointer-events: none; white-space: nowrap;
     }
+    .touch-controls {
+      position: fixed; z-index: 6; inset: 0; pointer-events: none;
+      touch-action: none; user-select: none; -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+    #look-pad {
+      position: absolute; top: 22%; right: 0; bottom: 165px; width: 52%;
+      pointer-events: auto; touch-action: none;
+    }
+    #look-hint {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      color: rgba(224, 245, 241, .35); font-size: 9px; letter-spacing: .16em;
+      white-space: nowrap; pointer-events: none;
+    }
+    #joystick {
+      position: absolute; left: max(22px, env(safe-area-inset-left));
+      bottom: calc(22px + env(safe-area-inset-bottom)); width: 126px; height: 126px;
+      display: grid; place-items: center; border: 1px solid rgba(154, 233, 225, .5);
+      border-radius: 50%; background: rgba(5, 19, 26, .38); pointer-events: auto;
+      touch-action: none;
+    }
+    #joystick::before, #joystick::after {
+      content: ""; position: absolute; background: rgba(154, 233, 225, .22);
+      pointer-events: none;
+    }
+    #joystick::before { width: 1px; height: 76%; }
+    #joystick::after { width: 76%; height: 1px; }
+    #joystick-knob {
+      width: 46px; height: 46px; z-index: 1; border-radius: 50%;
+      border: 1px solid rgba(200, 255, 247, .8);
+      background: rgba(103, 229, 221, .35); transform: translate(0, 0);
+      pointer-events: none;
+    }
+    #touch-actions {
+      position: absolute; right: max(18px, env(safe-area-inset-right));
+      bottom: calc(20px + env(safe-area-inset-bottom));
+      display: grid; grid-template-columns: repeat(3, 58px); gap: 8px;
+      pointer-events: auto;
+    }
+    .touch-action {
+      width: 58px; height: 58px; padding: 0; border-radius: 50%;
+      border: 1px solid rgba(154, 233, 225, .62);
+      background: rgba(5, 19, 26, .78); color: var(--ink);
+      font-size: 9px; font-weight: 700; letter-spacing: .06em;
+      touch-action: none; user-select: none; -webkit-user-select: none;
+    }
+    .touch-action:active, .touch-action.pressed {
+      color: #061318; background: var(--cyan); transform: scale(.96);
+    }
+    body.touch-active #hud { padding-bottom: calc(185px + env(safe-area-inset-bottom)); }
     @media (max-width: 640px) {
       #hud { padding: 18px; }
       .hud-top { align-items: flex-start; }
@@ -149,6 +205,17 @@
       .hud-bottom { align-items: flex-start; flex-direction: column; }
       .inventory { text-align: left; }
       #help { bottom: 10px; white-space: normal; width: 90%; text-align: center; }
+      #look-pad { top: 25%; bottom: 160px; }
+      #joystick { width: 116px; height: 116px; }
+      #touch-actions { grid-template-columns: repeat(3, 52px); gap: 7px; }
+      .touch-action { width: 52px; height: 52px; }
+      body.touch-active #hud { padding-bottom: calc(178px + env(safe-area-inset-bottom)); }
+    }
+    @media (max-width: 390px) {
+      #touch-actions { grid-template-columns: repeat(3, 46px); gap: 6px; }
+      .touch-action { width: 46px; height: 46px; font-size: 8px; }
+      #joystick { width: 104px; height: 104px; }
+      #joystick-knob { width: 40px; height: 40px; }
     }
   </style>
 </head>
@@ -165,6 +232,7 @@
       <div class="button-row">
         <button id="new-game" class="action">Create new universe</button>
         <button id="continue-game" class="action secondary">Continue</button>
+        <button id="touch-toggle" class="action secondary touch-option" type="button" aria-pressed="false">Touch controls: Off</button>
       </div>
       <div class="menu-foot">One minute between automatic recovery points · No connection required after loading</div>
     </div>
@@ -182,7 +250,11 @@
 
   <div id="hud" class="hidden">
     <div class="hud-top">
-      <div><div class="brand">WAYFARER // FIELD INTERFACE</div><div id="coordinates" class="coordinates">BORG · 00.00 / 00.00</div></div>
+      <div>
+        <div class="brand">WAYFARER // FIELD INTERFACE</div>
+        <div id="coordinates" class="coordinates">BORG · 00.00 / 00.00</div>
+        <button id="touch-game-toggle" class="hud-touch-toggle hidden" type="button">Touch controls: On</button>
+      </div>
       <div class="vitals panel">
         <div class="vital"><label>LIFE SUPPORT</label><div class="meter" id="life-meter"><span></span></div><b id="life-value">100</b></div>
         <div class="vital"><label>JETPACK</label><div class="meter" id="jet-meter"><span></span></div><b id="jet-value">100</b></div>
@@ -203,6 +275,20 @@
   <div id="crosshair" class="hidden"></div>
   <div id="prompt" class="hidden"></div>
   <div id="help" class="hidden">WASD MOVE · SHIFT SPRINT · MOUSE LOOK · SPACE JETPACK · CLICK MINE · E INTERACT · F AIR · Q SEAL · R RECHARGE · ESC SAVES</div>
+  <div id="touch-controls" class="touch-controls hidden" aria-label="Touchscreen game controls">
+    <div id="look-pad" aria-label="Drag to look"><span id="look-hint">DRAG TO LOOK</span></div>
+    <div id="joystick" aria-label="Move joystick"><div id="joystick-knob"></div></div>
+    <div id="touch-actions">
+      <button class="touch-action" type="button" data-action="jet" aria-label="Use jetpack">JET</button>
+      <button class="touch-action" type="button" data-action="mine" aria-label="Mine with laser">MINE</button>
+      <button class="touch-action" type="button" data-action="interact" aria-label="Interact">USE</button>
+      <button class="touch-action" type="button" data-action="life" aria-label="Replenish life support">AIR</button>
+      <button class="touch-action" type="button" data-action="seal" aria-label="Restore hazard seal">SEAL</button>
+      <button class="touch-action" type="button" data-action="recharge" aria-label="Recharge jetpack and laser">CELL</button>
+      <button class="touch-action" type="button" data-action="sprint" aria-label="Sprint">RUN</button>
+      <button class="touch-action" type="button" data-action="saves" aria-label="Open recovery points">SAVES</button>
+    </div>
+  </div>
   <div id="toast" class="toast"></div>
 
   <section id="death-screen" class="screen hidden">
@@ -388,6 +474,7 @@
       active: false, intro: false, dead: false, pointerLocked: false,
       x: 0, z: 7, yaw: Math.PI, pitch: -.04, velocityY: 0, onGround: true,
       life: 100, jet: 100, hazard: 100, laser: 100,
+      touchX: 0, touchY: 0,
       ferrite: 0, crystal: 0, repairs: { hull: false, engine: false, nav: false },
       lastSave: 0, saves: [], universes: [], currentUniverseId: null
     };
@@ -398,11 +485,15 @@
     let lastFrame = performance.now();
     let beamUntil = 0;
     let introTimers = [];
+    const touchInput = { joystickPointer: null, lookPointer: null, lookX: 0, lookY: 0 };
+    let touchControlsEnabled = false;
+    const touchCapable = navigator.maxTouchPoints > 0 || matchMedia("(pointer: coarse)").matches;
 
     const ui = {
       menu: document.querySelector("#main-menu"), intro: document.querySelector("#intro"),
       hud: document.querySelector("#hud"), crosshair: document.querySelector("#crosshair"),
       prompt: document.querySelector("#prompt"), help: document.querySelector("#help"),
+      touchControls: document.querySelector("#touch-controls"),
       death: document.querySelector("#death-screen"), deathSaves: document.querySelector("#death-saves"),
       saveScreen: document.querySelector("#save-screen"), saveList: document.querySelector("#save-list"),
       toast: document.querySelector("#toast")
@@ -434,6 +525,30 @@
         state.saves = [];
         state.universes = [];
         toast("Recovery records could not be read from this browser.");
+      }
+    }
+    function replenishLifeSupport() {
+      if (!state.active) return;
+      const restore = Math.min(30, 100 - state.life, state.ferrite);
+      if (restore <= 0) toast("You need ferrite to replenish life support.");
+      else { state.ferrite -= restore; state.life += restore; updateHud(); toast("Life-support reserves replenished."); }
+    }
+    function restoreHazardSeal() {
+      if (!state.active) return;
+      const restore = Math.min(30, 100 - state.hazard, state.crystal);
+      if (restore <= 0) toast("You need ion crystals to restore the hazard seal.");
+      else { state.crystal -= restore; state.hazard += restore; updateHud(); toast("Hazard seal restored."); }
+    }
+    function rechargeSuit() {
+      if (!state.active) return;
+      if (state.jet >= 100 && state.laser >= 100) toast("Jetpack and laser cells are already charged.");
+      else if (state.crystal < 1) toast("You need an ion crystal to recharge suit systems.");
+      else {
+        state.crystal -= 1;
+        state.laser = Math.min(100, state.laser + 50);
+        state.jet = Math.min(100, state.jet + 50);
+        updateHud();
+        toast("Suit energy routed to jetpack and laser.");
       }
     }
     function snapshot() {
@@ -489,6 +604,7 @@
       ui.hud.classList.remove("hidden");
       ui.crosshair.classList.remove("hidden");
       ui.help.classList.remove("hidden");
+      updateTouchVisibility();
       updateHud();
       toast("Recovery point restored.");
     }
@@ -523,6 +639,58 @@
       state.saves.forEach((save, index) => makeSaveButton(save, index, list, onSelect));
     }
     function selectRecoveryPoint(save) { restoreSave(save); }
+    function updateTouchVisibility() {
+      const visible = state.active && touchControlsEnabled;
+      ui.touchControls.classList.toggle("hidden", !visible);
+      document.body.classList.toggle("touch-active", visible);
+      if (visible) ui.help.classList.add("hidden");
+      else if (state.active) ui.help.classList.remove("hidden");
+    }
+    function setTouchControls(enabled, persist = true) {
+      touchControlsEnabled = enabled;
+      const button = document.querySelector("#touch-toggle");
+      button.textContent = `Touch controls: ${enabled ? "On" : "Off"}`;
+      button.setAttribute("aria-pressed", String(enabled));
+      const inGameButton = document.querySelector("#touch-game-toggle");
+      inGameButton.textContent = `Touch controls: ${enabled ? "On" : "Off"}`;
+      inGameButton.classList.toggle("hidden", !touchCapable);
+      if (persist) {
+        try {
+          localStorage.setItem("wayfarer-touch-controls", enabled ? "on" : "off");
+        } catch (error) {
+          console.error("Could not save touch-control preference:", error);
+          toast("Could not save the touch-control preference.");
+        }
+      }
+      updateTouchVisibility();
+    }
+    function resetJoystick() {
+      state.touchX = 0;
+      state.touchY = 0;
+      touchInput.joystickPointer = null;
+      document.querySelector("#joystick-knob").style.transform = "translate(0, 0)";
+    }
+    function updateJoystick(event) {
+      const rect = document.querySelector("#joystick").getBoundingClientRect();
+      const max = rect.width * .32;
+      let dx = event.clientX - (rect.left + rect.width / 2);
+      let dy = event.clientY - (rect.top + rect.height / 2);
+      const length = Math.hypot(dx, dy);
+      if (length > max) { dx = dx / length * max; dy = dy / length * max; }
+      state.touchX = dx / max;
+      state.touchY = dy / max;
+      document.querySelector("#joystick-knob").style.transform = `translate(${dx}px, ${dy}px)`;
+    }
+    function releaseTouchInputs() {
+      resetJoystick();
+      touchInput.lookPointer = null;
+      keys.delete("Space");
+      keys.delete("ShiftLeft");
+      document.querySelectorAll(".touch-action").forEach(button => {
+        button.classList.remove("pressed");
+        delete button.dataset.pointerId;
+      });
+    }
     function toast(message) {
       ui.toast.textContent = message;
       ui.toast.classList.add("visible");
@@ -532,6 +700,7 @@
     function showMenu() {
       state.active = false;
       state.dead = false;
+      releaseTouchInputs();
       ui.menu.classList.remove("hidden");
       ui.hud.classList.add("hidden");
       ui.crosshair.classList.add("hidden");
@@ -541,6 +710,7 @@
       ui.death.classList.add("hidden");
       ui.saveScreen.classList.add("hidden");
       document.exitPointerLock?.();
+      updateTouchVisibility();
       document.querySelector("#save-eyebrow").textContent = "Field recorder";
       document.querySelector("#save-title").textContent = "Recovery points";
       document.querySelector("#save-description").textContent = "Automatic records are created every minute and kept as a short history.";
@@ -668,6 +838,8 @@
         if (Object.values(state.repairs).every(Boolean)) {
           toast("Ship systems nominal. Launch sequence initiated. You made it off Borg.");
           state.active = false;
+          releaseTouchInputs();
+          updateTouchVisibility();
           setTimeout(showMenu, 2200);
         } else {
           const part = ["hull", "engine", "nav"].find(name => !state.repairs[name]);
@@ -741,9 +913,10 @@
       ui.help.classList.remove("hidden");
       state.active = true;
       state.dead = false;
+      updateTouchVisibility();
       createSave();
       updateHud();
-      renderer.domElement.requestPointerLock?.();
+      if (!touchControlsEnabled) renderer.domElement.requestPointerLock?.();
       toast("Wake cycle complete. The wreck is behind you.");
     }
     function startNewUniverse() {
@@ -769,6 +942,8 @@
     function showDeathScreen() {
       state.dead = true;
       state.active = false;
+      releaseTouchInputs();
+      updateTouchVisibility();
       document.exitPointerLock?.();
       ui.death.classList.remove("hidden");
       ui.hud.classList.add("hidden");
@@ -777,9 +952,20 @@
       ui.help.classList.add("hidden");
       populateSaveList(ui.deathSaves, selectRecoveryPoint);
     }
+    function openRecoveryPoints() {
+      if (!state.active) return;
+      document.querySelector("#save-eyebrow").textContent = "Field recorder";
+      document.querySelector("#save-title").textContent = "Recovery points";
+      document.querySelector("#save-description").textContent = "Automatic records are created every minute and kept as a short history.";
+      ui.saveScreen.classList.remove("hidden");
+      populateSaveList(ui.saveList, selectRecoveryPoint);
+      document.exitPointerLock?.();
+    }
 
     document.querySelector("#new-game").addEventListener("click", startNewUniverse);
     document.querySelector("#continue-game").addEventListener("click", startContinue);
+    document.querySelector("#touch-toggle").addEventListener("click", () => setTouchControls(!touchControlsEnabled));
+    document.querySelector("#touch-game-toggle").addEventListener("click", () => setTouchControls(!touchControlsEnabled));
     document.querySelector("#intro-skip").addEventListener("click", () => {
       introTimers.forEach(clearTimeout);
       introTimers = [];
@@ -795,11 +981,7 @@
     });
     document.addEventListener("keydown", event => {
       if (event.code === "Escape" && ui.saveScreen.classList.contains("hidden") && state.active) {
-        document.querySelector("#save-eyebrow").textContent = "Field recorder";
-        document.querySelector("#save-title").textContent = "Recovery points";
-        document.querySelector("#save-description").textContent = "Automatic records are created every minute and kept as a short history.";
-        ui.saveScreen.classList.remove("hidden");
-        populateSaveList(ui.saveList, selectRecoveryPoint);
+        openRecoveryPoints();
         document.exitPointerLock?.();
         return;
       }
@@ -807,31 +989,13 @@
       keys.add(event.code);
       if (event.repeat) return;
       if (event.code === "KeyE") useAction();
-      if (event.code === "KeyF" && state.active) {
-        const restore = Math.min(30, 100 - state.life, state.ferrite);
-        if (restore <= 0) toast("You need ferrite to replenish life support.");
-        else { state.ferrite -= restore; state.life += restore; updateHud(); toast("Life-support reserves replenished."); }
-      }
-      if (event.code === "KeyQ" && state.active) {
-        const restore = Math.min(30, 100 - state.hazard, state.crystal);
-        if (restore <= 0) toast("You need ion crystals to restore the hazard seal.");
-        else { state.crystal -= restore; state.hazard += restore; updateHud(); toast("Hazard seal restored."); }
-      }
-      if (event.code === "KeyR" && state.active) {
-        if (state.jet >= 100 && state.laser >= 100) toast("Jetpack and laser cells are already charged.");
-        else if (state.crystal < 1) toast("You need an ion crystal to recharge suit systems.");
-        else {
-          state.crystal -= 1;
-          state.laser = Math.min(100, state.laser + 50);
-          state.jet = Math.min(100, state.jet + 50);
-          updateHud();
-          toast("Suit energy routed to jetpack and laser.");
-        }
-      }
+      if (event.code === "KeyF") replenishLifeSupport();
+      if (event.code === "KeyQ") restoreHazardSeal();
+      if (event.code === "KeyR") rechargeSuit();
     });
     document.addEventListener("keyup", event => keys.delete(event.code));
     document.addEventListener("mousemove", event => {
-      if (!state.active || document.pointerLockElement !== renderer.domElement) return;
+      if (!state.active || touchControlsEnabled || document.pointerLockElement !== renderer.domElement) return;
       state.yaw -= event.movementX * .0022;
       state.pitch = THREE.MathUtils.clamp(state.pitch - event.movementY * .0018, -1.1, 1.1);
     });
@@ -839,8 +1003,77 @@
       state.pointerLocked = document.pointerLockElement === renderer.domElement;
     });
     renderer.domElement.addEventListener("click", () => {
+      if (touchControlsEnabled) return;
       if (state.active && !state.pointerLocked && ui.saveScreen.classList.contains("hidden")) renderer.domElement.requestPointerLock?.();
       else if (state.active && state.pointerLocked) mine();
+    });
+    const joystick = document.querySelector("#joystick");
+    joystick.addEventListener("pointerdown", event => {
+      if (!state.active || !touchControlsEnabled || touchInput.joystickPointer !== null) return;
+      event.preventDefault();
+      touchInput.joystickPointer = event.pointerId;
+      joystick.setPointerCapture(event.pointerId);
+      updateJoystick(event);
+    });
+    joystick.addEventListener("pointermove", event => {
+      if (touchInput.joystickPointer === event.pointerId) updateJoystick(event);
+    });
+    for (const eventName of ["pointerup", "pointercancel", "lostpointercapture"]) {
+      joystick.addEventListener(eventName, event => {
+        if (touchInput.joystickPointer === event.pointerId) resetJoystick();
+      });
+    }
+    const lookPad = document.querySelector("#look-pad");
+    lookPad.addEventListener("pointerdown", event => {
+      if (!state.active || !touchControlsEnabled || touchInput.lookPointer !== null) return;
+      event.preventDefault();
+      touchInput.lookPointer = event.pointerId;
+      touchInput.lookX = event.clientX;
+      touchInput.lookY = event.clientY;
+      lookPad.setPointerCapture(event.pointerId);
+    });
+    lookPad.addEventListener("pointermove", event => {
+      if (touchInput.lookPointer !== event.pointerId || !state.active) return;
+      const dx = event.clientX - touchInput.lookX;
+      const dy = event.clientY - touchInput.lookY;
+      touchInput.lookX = event.clientX;
+      touchInput.lookY = event.clientY;
+      state.yaw -= dx * .004;
+      state.pitch = THREE.MathUtils.clamp(state.pitch - dy * .0035, -1.1, 1.1);
+    });
+    for (const eventName of ["pointerup", "pointercancel", "lostpointercapture"]) {
+      lookPad.addEventListener(eventName, event => {
+        if (touchInput.lookPointer === event.pointerId) touchInput.lookPointer = null;
+      });
+    }
+    document.querySelectorAll(".touch-action").forEach(button => {
+      button.addEventListener("pointerdown", event => {
+        if (!state.active || !touchControlsEnabled) return;
+        event.preventDefault();
+        event.stopPropagation();
+        button.dataset.pointerId = String(event.pointerId);
+        button.setPointerCapture(event.pointerId);
+        button.classList.add("pressed");
+        const action = button.dataset.action;
+        if (action === "jet") keys.add("Space");
+        else if (action === "sprint") keys.add("ShiftLeft");
+        else if (action === "mine") mine();
+        else if (action === "interact") useAction();
+        else if (action === "life") replenishLifeSupport();
+        else if (action === "seal") restoreHazardSeal();
+        else if (action === "recharge") rechargeSuit();
+        else if (action === "saves") openRecoveryPoints();
+      });
+      const releaseButton = event => {
+        if (button.dataset.pointerId !== String(event.pointerId)) return;
+        if (button.dataset.action === "jet") keys.delete("Space");
+        if (button.dataset.action === "sprint") keys.delete("ShiftLeft");
+        button.classList.remove("pressed");
+        delete button.dataset.pointerId;
+      };
+      button.addEventListener("pointerup", releaseButton);
+      button.addEventListener("pointercancel", releaseButton);
+      button.addEventListener("lostpointercapture", releaseButton);
     });
     document.addEventListener("contextmenu", event => event.preventDefault());
     window.addEventListener("resize", () => {
@@ -862,6 +1095,8 @@
       if (keys.has("KeyS")) direction.sub(forward);
       if (keys.has("KeyD")) direction.add(right);
       if (keys.has("KeyA")) direction.sub(right);
+      direction.addScaledVector(right, state.touchX);
+      direction.addScaledVector(forward, -state.touchY);
       if (direction.lengthSq()) direction.normalize();
       const running = keys.has("ShiftLeft") || keys.has("ShiftRight");
       const speed = running ? 8.5 : 5.2;
@@ -916,6 +1151,13 @@
       renderer.render(scene, camera);
     }
 
+    let touchPreference = null;
+    try {
+      touchPreference = localStorage.getItem("wayfarer-touch-controls");
+    } catch (error) {
+      console.error("Could not read touch-control preference:", error);
+    }
+    setTouchControls(touchPreference === null ? touchCapable : touchPreference === "on", false);
     readSaves();
     updateMenu();
     animate();
