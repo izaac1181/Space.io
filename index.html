@@ -1,0 +1,924 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#07131c">
+  <title>WAYFARER — A stranded-planet survival game</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #e6f4f1;
+      --muted: #9db6b4;
+      --cyan: #67e5dd;
+      --orange: #ffb56b;
+      --glass: rgba(5, 17, 24, .72);
+      --line: rgba(143, 220, 213, .25);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      overflow: hidden;
+      color: var(--ink);
+      background: #07131c;
+      font: 14px/1.45 "Avenir Next", Avenir, "Segoe UI", sans-serif;
+      letter-spacing: .025em;
+    }
+    button { font: inherit; }
+    #world { position: fixed; inset: 0; }
+    #world canvas { display: block; width: 100%; height: 100%; }
+    .grain {
+      position: fixed; inset: 0; pointer-events: none; opacity: .13; z-index: 1;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.32'/%3E%3C/svg%3E");
+      mix-blend-mode: soft-light;
+    }
+    .vignette {
+      position: fixed; inset: 0; z-index: 2; pointer-events: none;
+      background: radial-gradient(ellipse at center, transparent 37%, rgba(3, 10, 15, .55) 100%);
+    }
+    .panel {
+      background: var(--glass); border: 1px solid var(--line);
+      box-shadow: 0 18px 70px rgba(0, 0, 0, .28);
+      backdrop-filter: blur(13px);
+    }
+    .screen {
+      position: fixed; z-index: 8; inset: 0; display: grid; place-items: center;
+      padding: 22px; background: rgba(3, 10, 15, .46);
+    }
+    .hidden { display: none !important; }
+    .menu-card {
+      width: min(660px, 100%); padding: clamp(26px, 6vw, 58px);
+      border-left: 2px solid var(--cyan);
+      background: linear-gradient(115deg, rgba(6, 20, 28, .94), rgba(7, 18, 26, .77));
+      box-shadow: 0 25px 100px rgba(0, 0, 0, .42);
+    }
+    .eyebrow, .kicker {
+      color: var(--cyan); text-transform: uppercase; letter-spacing: .2em;
+      font-size: 10px; font-weight: 700;
+    }
+    h1 {
+      margin: 10px 0 0; font-size: clamp(42px, 9vw, 84px);
+      letter-spacing: .14em; line-height: .96; font-weight: 500;
+    }
+    .subtitle { color: #b7ceca; font-size: 16px; margin: 18px 0 24px; }
+    .menu-copy { max-width: 470px; color: var(--muted); line-height: 1.8; margin: 0 0 30px; }
+    .button-row { display: flex; flex-wrap: wrap; gap: 12px; }
+    .action {
+      border: 1px solid rgba(103, 229, 221, .72); color: #061318;
+      background: var(--cyan); padding: 13px 20px; font-weight: 750;
+      letter-spacing: .12em; text-transform: uppercase; cursor: pointer;
+      transition: transform .18s ease, background .18s ease;
+    }
+    .action:hover { transform: translateY(-2px); background: #a4fff2; }
+    .action.secondary {
+      color: var(--ink); background: rgba(255,255,255,.035); border-color: var(--line);
+    }
+    .action.secondary:hover { background: rgba(103,229,221,.13); }
+    .action:disabled { opacity: .35; cursor: not-allowed; transform: none; }
+    .menu-foot { margin-top: 26px; color: #78918f; font-size: 11px; }
+    #hud {
+      position: fixed; z-index: 4; inset: 0; padding: 26px 30px;
+      pointer-events: none; display: flex; flex-direction: column; justify-content: space-between;
+    }
+    .hud-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+    .brand { font-size: 11px; color: var(--cyan); letter-spacing: .2em; }
+    .coordinates { color: #b4c7c3; margin-top: 5px; font: 11px/1.5 ui-monospace, monospace; }
+    .vitals { width: min(270px, 48vw); padding: 13px 15px; }
+    .vital { display: grid; grid-template-columns: 90px 1fr 30px; align-items: center; gap: 8px; margin: 7px 0; }
+    .vital label { color: #bbccca; font-size: 9px; letter-spacing: .12em; }
+    .meter { height: 4px; background: rgba(255,255,255,.12); }
+    .meter span { display: block; height: 100%; background: var(--cyan); transition: width .25s; }
+    .meter.warning span { background: var(--orange); }
+    .vital b { font: 10px ui-monospace, monospace; text-align: right; }
+    .hud-bottom { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; }
+    .objective { max-width: 380px; padding: 15px 18px; }
+    .objective h2 { margin: 5px 0 5px; font-size: 17px; font-weight: 500; }
+    .objective p { margin: 0; color: #adc1bd; font-size: 12px; }
+    .status { color: var(--orange); margin-top: 8px; font-size: 10px; letter-spacing: .1em; }
+    .inventory { color: #bdcfcc; text-align: right; font: 11px/1.8 ui-monospace, monospace; }
+    #prompt {
+      position: fixed; z-index: 5; left: 50%; top: 57%; transform: translate(-50%, -50%);
+      padding: 9px 14px; color: white; font-size: 11px; letter-spacing: .09em;
+      background: rgba(4, 14, 20, .8); border: 1px solid var(--line); pointer-events: none;
+    }
+    #crosshair {
+      position: fixed; z-index: 4; left: 50%; top: 50%; width: 12px; height: 12px;
+      transform: translate(-50%, -50%); pointer-events: none; opacity: .8;
+    }
+    #crosshair::before, #crosshair::after {
+      content: ""; position: absolute; background: rgba(211,255,248,.8);
+    }
+    #crosshair::before { width: 1px; height: 12px; left: 5px; }
+    #crosshair::after { height: 1px; width: 12px; top: 5px; }
+    .toast {
+      position: fixed; z-index: 10; top: 24px; left: 50%; transform: translate(-50%, -12px);
+      max-width: min(90vw, 520px); text-align: center; padding: 11px 16px;
+      border: 1px solid var(--line); background: rgba(4, 14, 20, .9);
+      color: #d7eeea; opacity: 0; transition: .25s; pointer-events: none;
+    }
+    .toast.visible { opacity: 1; transform: translate(-50%, 0); }
+    #intro-card { width: min(650px, 100%); padding: clamp(28px, 6vw, 60px); text-align: center; }
+    #intro-card h2 { font-size: clamp(23px, 5vw, 38px); font-weight: 400; margin: 15px 0; }
+    #intro-card p { color: #b5c8c4; font-size: 15px; line-height: 1.8; min-height: 54px; }
+    .intro-progress { width: min(240px, 60%); height: 2px; margin: 27px auto; background: #183137; }
+    .intro-progress span { height: 100%; display: block; background: var(--cyan); transition: width .5s; }
+    .modal-card { width: min(560px, 100%); padding: 30px; }
+    .modal-card h2 { margin: 0 0 7px; font-weight: 500; font-size: 26px; }
+    .modal-card > p { color: var(--muted); margin: 0 0 18px; }
+    .save-list { display: grid; gap: 9px; max-height: 45vh; overflow-y: auto; margin: 15px 0 22px; }
+    .save-choice {
+      display: flex; justify-content: space-between; gap: 12px; width: 100%;
+      text-align: left; border: 1px solid var(--line); padding: 13px;
+      color: var(--ink); background: rgba(255,255,255,.035); cursor: pointer;
+    }
+    .save-choice:hover { border-color: var(--cyan); background: rgba(103,229,221,.09); }
+    .save-choice small { display: block; color: var(--muted); margin-top: 4px; }
+    .save-choice em { color: var(--cyan); font-style: normal; font-size: 11px; white-space: nowrap; }
+    .save-empty { color: var(--muted); border: 1px dashed var(--line); padding: 18px; }
+    #help {
+      position: fixed; z-index: 4; bottom: 26px; left: 50%; transform: translateX(-50%);
+      color: rgba(221,239,235,.73); font-size: 10px; letter-spacing: .08em;
+      pointer-events: none; white-space: nowrap;
+    }
+    @media (max-width: 640px) {
+      #hud { padding: 18px; }
+      .hud-top { align-items: flex-start; }
+      .vitals { padding: 10px; }
+      .vital { grid-template-columns: 76px 1fr 26px; gap: 5px; }
+      .hud-bottom { align-items: flex-start; flex-direction: column; }
+      .inventory { text-align: left; }
+      #help { bottom: 10px; white-space: normal; width: 90%; text-align: center; }
+    }
+  </style>
+</head>
+<body>
+  <div id="world" aria-label="Three-dimensional alien planet"></div>
+  <div class="grain"></div><div class="vignette"></div>
+
+  <section id="main-menu" class="screen">
+    <div class="menu-card">
+      <div class="eyebrow">A frontier survival story</div>
+      <h1>WAYFARER</h1>
+      <p class="subtitle">The signal was not meant for you.</p>
+      <p class="menu-copy">A survey mission. A vanished crew. One silent world at the edge of known space. Rebuild your ship, keep your systems alive, and decide what to do with the signal that brought you here.</p>
+      <div class="button-row">
+        <button id="new-game" class="action">Create new universe</button>
+        <button id="continue-game" class="action secondary">Continue</button>
+      </div>
+      <div class="menu-foot">One minute between automatic recovery points · No connection required after loading</div>
+    </div>
+  </section>
+
+  <section id="intro" class="screen hidden">
+    <div id="intro-card" class="panel">
+      <div class="eyebrow">Flight recorder · mission Aster-9</div>
+      <h2 id="intro-title">Outbound</h2>
+      <p id="intro-text"></p>
+      <div class="intro-progress"><span id="intro-progress"></span></div>
+      <button id="intro-skip" class="action secondary">Skip transmission</button>
+    </div>
+  </section>
+
+  <div id="hud" class="hidden">
+    <div class="hud-top">
+      <div><div class="brand">WAYFARER // FIELD INTERFACE</div><div id="coordinates" class="coordinates">BORG · 00.00 / 00.00</div></div>
+      <div class="vitals panel">
+        <div class="vital"><label>LIFE SUPPORT</label><div class="meter" id="life-meter"><span></span></div><b id="life-value">100</b></div>
+        <div class="vital"><label>JETPACK</label><div class="meter" id="jet-meter"><span></span></div><b id="jet-value">100</b></div>
+        <div class="vital"><label>HAZARD SEAL</label><div class="meter" id="hazard-meter"><span></span></div><b id="hazard-value">100</b></div>
+        <div class="vital"><label>LASER CELL</label><div class="meter" id="laser-meter"><span></span></div><b id="laser-value">100</b></div>
+      </div>
+    </div>
+    <div class="hud-bottom">
+      <div class="objective panel">
+        <div class="kicker">Primary directive</div>
+        <h2 id="objective-title">Restore the starship</h2>
+        <p id="objective-copy">Survey the wreck and scavenge materials to repair its systems.</p>
+        <div id="objective-status" class="status"></div>
+      </div>
+      <div id="inventory" class="inventory"></div>
+    </div>
+  </div>
+  <div id="crosshair" class="hidden"></div>
+  <div id="prompt" class="hidden"></div>
+  <div id="help" class="hidden">WASD MOVE · SHIFT SPRINT · MOUSE LOOK · SPACE JETPACK · CLICK MINE · E INTERACT · F AIR · Q SEAL · R RECHARGE · ESC SAVES</div>
+  <div id="toast" class="toast"></div>
+
+  <section id="death-screen" class="screen hidden">
+    <div class="modal-card panel">
+      <div class="eyebrow">Signal lost</div>
+      <h2>Suit systems offline</h2>
+      <p>Your field recorder preserved several recovery points. Choose a save to return to.</p>
+      <div id="death-saves" class="save-list"></div>
+      <button id="death-menu" class="action secondary">Return to title</button>
+    </div>
+  </section>
+
+  <section id="save-screen" class="screen hidden">
+    <div class="modal-card panel">
+      <div id="save-eyebrow" class="eyebrow">Field recorder</div>
+      <h2 id="save-title">Recovery points</h2>
+      <p id="save-description">Automatic records are created every minute and kept as a short history.</p>
+      <div id="save-list" class="save-list"></div>
+      <button id="close-saves" class="action secondary">Close</button>
+    </div>
+  </section>
+
+  <script type="module">
+    import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js";
+
+    const SAVE_KEY = "wayfarer-universe-v1";
+    const MAX_SAVES = 12;
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x07131c);
+    scene.fog = new THREE.FogExp2(0x9a7563, 0.008);
+    const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 700);
+    camera.position.set(0, 1.8, 8);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.7));
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    document.querySelector("#world").append(renderer.domElement);
+
+    scene.add(new THREE.HemisphereLight(0xb5e1e4, 0x543728, 2.1));
+    const sunlight = new THREE.DirectionalLight(0xffdbac, 3.2);
+    sunlight.position.set(-45, 70, 38);
+    sunlight.castShadow = true;
+    sunlight.shadow.mapSize.set(1024, 1024);
+    scene.add(sunlight);
+
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(800, 800, 1, 1),
+      new THREE.MeshStandardMaterial({ color: 0x8c6654, roughness: 1, metalness: 0 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = -0.15;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    const sky = new THREE.Mesh(
+      new THREE.SphereGeometry(360, 32, 24),
+      new THREE.MeshBasicMaterial({ color: 0x111f2a, side: THREE.BackSide })
+    );
+    scene.add(sky);
+
+    const starGeometry = new THREE.BufferGeometry();
+    const starPoints = [];
+    for (let i = 0; i < 1200; i++) {
+      const direction = new THREE.Vector3(Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1).normalize();
+      starPoints.push(direction.x * 320, direction.y * 320, direction.z * 320);
+    }
+    starGeometry.setAttribute("position", new THREE.Float32BufferAttribute(starPoints, 3));
+    scene.add(new THREE.Points(starGeometry, new THREE.PointsMaterial({ color: 0xd8f3f2, size: 1.1, sizeAttenuation: false })));
+
+    const planet = new THREE.Mesh(
+      new THREE.SphereGeometry(17, 40, 32),
+      new THREE.MeshStandardMaterial({ color: 0x223947, roughness: .92, emissive: 0x18202b, emissiveIntensity: .35 })
+    );
+    planet.position.set(58, 42, -105);
+    scene.add(planet);
+    const planetCloud = new THREE.Mesh(
+      new THREE.SphereGeometry(17.25, 32, 24),
+      new THREE.MeshBasicMaterial({ color: 0x9a795f, transparent: true, opacity: .12, side: THREE.BackSide })
+    );
+    planetCloud.position.copy(planet.position);
+    scene.add(planetCloud);
+
+    const worldObjects = [];
+    const resources = [];
+    const resourceMeshes = [];
+    const shipPosition = new THREE.Vector3(2, 0, -5);
+    const ship = new THREE.Group();
+    ship.position.copy(shipPosition);
+    scene.add(ship);
+    const shipMaterials = [
+      new THREE.MeshStandardMaterial({ color: 0x9ca8a3, metalness: .72, roughness: .36 }),
+      new THREE.MeshStandardMaterial({ color: 0x293d43, metalness: .55, roughness: .42 }),
+      new THREE.MeshStandardMaterial({ color: 0xd68558, metalness: .5, roughness: .4 })
+    ];
+    const hull = new THREE.Mesh(new THREE.CapsuleGeometry(.8, 3.2, 5, 10), shipMaterials[0]);
+    hull.rotation.x = Math.PI / 2;
+    hull.scale.set(1, .7, .75);
+    hull.position.y = .8;
+    hull.castShadow = true;
+    ship.add(hull);
+    const cockpit = new THREE.Mesh(new THREE.SphereGeometry(.55, 16, 12), new THREE.MeshStandardMaterial({ color: 0x83d6d3, metalness: .8, roughness: .16, emissive: 0x204644 }));
+    cockpit.scale.set(1, .65, .8);
+    cockpit.position.set(0, 1.05, 1.2);
+    ship.add(cockpit);
+    for (const side of [-1, 1]) {
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(2.1, .13, 1.15), shipMaterials[1]);
+      wing.position.set(side * 1.35, .58, -.35);
+      wing.rotation.y = side * -.13;
+      wing.castShadow = true;
+      ship.add(wing);
+      const engine = new THREE.Mesh(new THREE.CylinderGeometry(.19, .27, .7, 12), shipMaterials[2]);
+      engine.rotation.x = Math.PI / 2;
+      engine.position.set(side * .48, .55, -2.05);
+      ship.add(engine);
+    }
+    const fire = new THREE.PointLight(0xff7540, 3, 6);
+    fire.position.set(0, .6, -2.4);
+    ship.add(fire);
+    worldObjects.push({ type: "ship", position: shipPosition, radius: 5, mesh: ship });
+
+    const rockMaterial = new THREE.MeshStandardMaterial({ color: 0x947d6b, roughness: .95 });
+    const crystalMaterial = new THREE.MeshStandardMaterial({ color: 0x69d7cd, emissive: 0x174c50, emissiveIntensity: 1.1, roughness: .25 });
+    const resourcePoints = [
+      [-5, 1.3, -9, "ferrite"], [8, 1.6, -3, "ferrite"], [-10, 1.1, -2, "ferrite"],
+      [10, 1.25, -13, "ferrite"], [-3, 1.1, 3, "ferrite"], [14, 1.5, 5, "crystal"],
+      [-14, 1.7, -13, "crystal"], [4, 1.2, 13, "crystal"], [18, 1.4, -7, "crystal"],
+      [-19, 1.4, 6, "ferrite"], [24, 1.8, 10, "crystal"], [-23, 1.2, -8, "ferrite"]
+    ];
+    function addResource(x, y, z, type) {
+      const mesh = new THREE.Mesh(
+        type === "crystal" ? new THREE.OctahedronGeometry(.85, 0) : new THREE.DodecahedronGeometry(1, 0),
+        type === "crystal" ? crystalMaterial : rockMaterial
+      );
+      mesh.position.set(x, y, z);
+      mesh.scale.set(1 + Math.random() * .5, .8 + Math.random() * .7, 1 + Math.random() * .4);
+      mesh.rotation.set(Math.random() * 2, Math.random() * 2, Math.random() * 2);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+      const resource = { type, mesh, amount: 1 };
+      resources.push(resource);
+      resourceMeshes.push(mesh);
+      worldObjects.push({ type: "resource", resource, position: mesh.position, radius: 1.8, mesh });
+    }
+    resourcePoints.forEach(([x, y, z, type]) => addResource(x, y, z, type));
+
+    for (let i = 0; i < 150; i++) {
+      const x = (Math.random() - .5) * 220;
+      const z = (Math.random() - .5) * 220;
+      if (Math.hypot(x, z) < 27) continue;
+      const height = 1 + Math.random() * 6;
+      const rock = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(1, 0),
+        new THREE.MeshStandardMaterial({ color: Math.random() > .5 ? 0x72594d : 0x6a645c, roughness: 1 })
+      );
+      rock.position.set(x, height / 2, z);
+      rock.scale.set(.5 + Math.random() * 1.4, height, .5 + Math.random() * 1.4);
+      rock.rotation.y = Math.random() * Math.PI;
+      rock.castShadow = true;
+      rock.receiveShadow = true;
+      scene.add(rock);
+    }
+
+    const beacon = new THREE.Group();
+    beacon.position.set(0, 0, -3.2);
+    const beaconLight = new THREE.PointLight(0x64eee0, 2, 18);
+    beaconLight.position.y = 2.8;
+    beacon.add(beaconLight);
+    const beaconStem = new THREE.Mesh(new THREE.CylinderGeometry(.05, .09, 2.2, 8), shipMaterials[1]);
+    beaconStem.position.y = 1.2;
+    beacon.add(beaconStem);
+    const beaconOrb = new THREE.Mesh(new THREE.SphereGeometry(.27, 16, 12), new THREE.MeshBasicMaterial({ color: 0x71fff0 }));
+    beaconOrb.position.y = 2.35;
+    beacon.add(beaconOrb);
+    scene.add(beacon);
+    worldObjects.push({ type: "beacon", position: beacon.position, radius: 3, mesh: beacon });
+
+    const state = {
+      active: false, intro: false, dead: false, pointerLocked: false,
+      x: 0, z: 7, yaw: Math.PI, pitch: -.04, velocityY: 0, onGround: true,
+      life: 100, jet: 100, hazard: 100, laser: 100,
+      ferrite: 0, crystal: 0, repairs: { hull: false, engine: false, nav: false },
+      lastSave: 0, saves: [], universes: [], currentUniverseId: null
+    };
+    const keys = new Set();
+    const raycaster = new THREE.Raycaster();
+    const screenCenter = new THREE.Vector2(0, 0);
+    let toastTimer;
+    let lastFrame = performance.now();
+    let beamUntil = 0;
+    let introTimers = [];
+
+    const ui = {
+      menu: document.querySelector("#main-menu"), intro: document.querySelector("#intro"),
+      hud: document.querySelector("#hud"), crosshair: document.querySelector("#crosshair"),
+      prompt: document.querySelector("#prompt"), help: document.querySelector("#help"),
+      death: document.querySelector("#death-screen"), deathSaves: document.querySelector("#death-saves"),
+      saveScreen: document.querySelector("#save-screen"), saveList: document.querySelector("#save-list"),
+      toast: document.querySelector("#toast")
+    };
+
+    function formatDate(value) {
+      return new Date(value).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    }
+    function readSaves() {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(SAVE_KEY) || "[]");
+        if (Array.isArray(parsed)) {
+          const legacy = parsed.filter(save => save && save.data && Number.isFinite(save.createdAt));
+          state.universes = legacy.length ? [{ id: "legacy-universe", name: "Borg · recovered universe", createdAt: legacy.at(-1).createdAt, updatedAt: legacy[0].createdAt, saves: legacy }] : [];
+        } else if (parsed && Array.isArray(parsed.universes)) {
+          state.universes = parsed.universes
+            .filter(universe => universe && typeof universe.id === "string" && Array.isArray(universe.saves))
+            .map(universe => ({
+              ...universe,
+              saves: universe.saves.filter(save => save && save.data && Number.isFinite(save.createdAt))
+            }));
+        } else {
+          state.universes = [];
+        }
+        const current = state.universes.find(universe => universe.id === state.currentUniverseId);
+        state.saves = current ? current.saves : [];
+      } catch (error) {
+        console.error("Could not read recovery points:", error);
+        state.saves = [];
+        state.universes = [];
+        toast("Recovery records could not be read from this browser.");
+      }
+    }
+    function snapshot() {
+      return {
+        x: state.x, z: state.z, life: state.life, jet: state.jet, hazard: state.hazard, laser: state.laser,
+        ferrite: state.ferrite, crystal: state.crystal, repairs: { ...state.repairs },
+        resources: resources.map(resource => resource.amount)
+      };
+    }
+    function writeSaves() {
+      try {
+        const current = state.universes.find(universe => universe.id === state.currentUniverseId);
+        if (current) {
+          current.saves = state.saves.slice(0, MAX_SAVES);
+          current.updatedAt = Date.now();
+        }
+        state.universes.sort((a, b) => (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt));
+        localStorage.setItem(SAVE_KEY, JSON.stringify({ universes: state.universes }));
+      } catch (error) {
+        console.error("Could not write recovery point:", error);
+        toast("Could not save. Check browser storage availability.");
+      }
+    }
+    function createSave() {
+      const createdAt = Date.now();
+      state.saves.unshift({ createdAt, data: snapshot() });
+      state.saves = state.saves.slice(0, MAX_SAVES);
+      state.lastSave = createdAt;
+      writeSaves();
+    }
+    function restoreSave(save) {
+      const data = save.data;
+      state.x = Number.isFinite(data.x) ? data.x : 0;
+      state.z = Number.isFinite(data.z) ? data.z : 7;
+      state.life = Number.isFinite(data.life) ? data.life : 100;
+      state.jet = Number.isFinite(data.jet) ? data.jet : 100;
+      state.hazard = Number.isFinite(data.hazard) ? data.hazard : 100;
+      state.laser = Number.isFinite(data.laser) ? data.laser : 100;
+      state.ferrite = Number.isFinite(data.ferrite) ? data.ferrite : 0;
+      state.crystal = Number.isFinite(data.crystal) ? data.crystal : 0;
+      state.lastSave = Date.now();
+      state.repairs = { hull: false, engine: false, nav: false, ...data.repairs };
+      resources.forEach((resource, index) => {
+        resource.amount = Number.isFinite(data.resources?.[index]) ? data.resources[index] : 1;
+        resource.mesh.visible = resource.amount > 0;
+      });
+      ui.death.classList.add("hidden");
+      ui.saveScreen.classList.add("hidden");
+      ui.menu.classList.add("hidden");
+      state.dead = false;
+      state.active = true;
+      state.intro = false;
+      ui.hud.classList.remove("hidden");
+      ui.crosshair.classList.remove("hidden");
+      ui.help.classList.remove("hidden");
+      updateHud();
+      toast("Recovery point restored.");
+    }
+    function getSaveTitle(save) {
+      const done = Object.values(save.data.repairs || {}).filter(Boolean).length;
+      return done === 3 ? "Starship operational" : `${done} / 3 ship systems repaired`;
+    }
+    function makeSaveButton(save, index, list, onSelect) {
+      const button = document.createElement("button");
+      button.className = "save-choice";
+      const text = document.createElement("span");
+      const title = document.createElement("strong");
+      title.textContent = `Recovery point ${index + 1}`;
+      const meta = document.createElement("small");
+      meta.textContent = `${formatDate(save.createdAt)} · Borg, ${Math.abs(Math.round(save.data.x))}m / ${Math.abs(Math.round(save.data.z))}m`;
+      text.append(title, meta);
+      const status = document.createElement("em");
+      status.textContent = getSaveTitle(save);
+      button.append(text, status);
+      button.addEventListener("click", () => onSelect(save));
+      list.append(button);
+    }
+    function populateSaveList(list, onSelect) {
+      list.replaceChildren();
+      if (!state.saves.length) {
+        const empty = document.createElement("div");
+        empty.className = "save-empty";
+        empty.textContent = "No recovery points yet. Start a universe and the recorder will save automatically every minute.";
+        list.append(empty);
+        return;
+      }
+      state.saves.forEach((save, index) => makeSaveButton(save, index, list, onSelect));
+    }
+    function selectRecoveryPoint(save) { restoreSave(save); }
+    function toast(message) {
+      ui.toast.textContent = message;
+      ui.toast.classList.add("visible");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => ui.toast.classList.remove("visible"), 2800);
+    }
+    function showMenu() {
+      state.active = false;
+      state.dead = false;
+      ui.menu.classList.remove("hidden");
+      ui.hud.classList.add("hidden");
+      ui.crosshair.classList.add("hidden");
+      ui.prompt.classList.add("hidden");
+      ui.help.classList.add("hidden");
+      ui.intro.classList.add("hidden");
+      ui.death.classList.add("hidden");
+      ui.saveScreen.classList.add("hidden");
+      document.exitPointerLock?.();
+      document.querySelector("#save-eyebrow").textContent = "Field recorder";
+      document.querySelector("#save-title").textContent = "Recovery points";
+      document.querySelector("#save-description").textContent = "Automatic records are created every minute and kept as a short history.";
+      updateMenu();
+    }
+    function updateMenu() {
+      readSaves();
+      document.querySelector("#continue-game").disabled = !state.universes.some(universe => universe.saves.length);
+    }
+    function showUniverses() {
+      readSaves();
+      document.querySelector("#save-eyebrow").textContent = "Flight records";
+      document.querySelector("#save-title").textContent = "Continue a universe";
+      document.querySelector("#save-description").textContent = "Choose a world to resume from its latest recovery point.";
+      ui.saveScreen.classList.remove("hidden");
+      ui.menu.classList.add("hidden");
+      ui.saveList.replaceChildren();
+      const available = state.universes.filter(universe => universe.saves.length);
+      if (!available.length) {
+        const empty = document.createElement("div");
+        empty.className = "save-empty";
+        empty.textContent = "No saved universes yet. Create a new universe to begin.";
+        ui.saveList.append(empty);
+        return;
+      }
+      available.forEach((universe, index) => {
+        const latest = universe.saves[0];
+        const button = document.createElement("button");
+        button.className = "save-choice";
+        const text = document.createElement("span");
+        const title = document.createElement("strong");
+        title.textContent = universe.name || `Borg universe ${index + 1}`;
+        const meta = document.createElement("small");
+        meta.textContent = `${universe.saves.length} recovery point${universe.saves.length === 1 ? "" : "s"} · Last played ${formatDate(universe.updatedAt || latest.createdAt)}`;
+        text.append(title, meta);
+        const status = document.createElement("em");
+        status.textContent = getSaveTitle(latest);
+        button.append(text, status);
+        button.addEventListener("click", () => {
+          state.currentUniverseId = universe.id;
+          state.saves = universe.saves;
+          restoreSave(latest);
+        });
+        ui.saveList.append(button);
+      });
+    }
+    function setVitals(data = {}) {
+      for (const [id, value] of Object.entries(data)) {
+        const element = document.querySelector(`#${id}-value`);
+        const bar = document.querySelector(`#${id}-meter span`);
+        element.textContent = Math.ceil(value);
+        bar.style.width = `${Math.max(0, Math.min(100, value))}%`;
+        document.querySelector(`#${id}-meter`).classList.toggle("warning", value < 30);
+      }
+    }
+    function updateHud() {
+      setVitals({ life: state.life, jet: state.jet, hazard: state.hazard, laser: state.laser });
+      document.querySelector("#inventory").textContent = `FERRITE ${state.ferrite}  ·  ION CRYSTAL ${state.crystal}`;
+      document.querySelector("#coordinates").textContent = `BORG · ${Math.abs(Math.round(state.x * 10))}.${Math.round(Math.abs(state.x * 100) % 100)} / ${Math.abs(Math.round(state.z * 10))}.${Math.round(Math.abs(state.z * 100) % 100)}`;
+      const done = Object.values(state.repairs).filter(Boolean).length;
+      const title = document.querySelector("#objective-title");
+      const copy = document.querySelector("#objective-copy");
+      if (done === 3) {
+        title.textContent = "A path through the stars";
+        copy.textContent = "Your ship is ready. Reach it and press E to launch beyond Borg.";
+      } else {
+        title.textContent = "Restore the starship";
+        copy.textContent = "Scan the wreck, collect ferrite and ion crystals, then repair its systems.";
+      }
+      document.querySelector("#objective-status").textContent = `HULL ${state.repairs.hull ? "ONLINE" : "OFFLINE"}  ·  ENGINE ${state.repairs.engine ? "ONLINE" : "OFFLINE"}  ·  NAV ${state.repairs.nav ? "ONLINE" : "OFFLINE"}`;
+    }
+    function isNear(position, distance) {
+      return Math.hypot(state.x - position.x, state.z - position.z) <= distance;
+    }
+    function nearestAction() {
+      if (!state.active) return null;
+      let nearest = null;
+      let nearestDistance = Infinity;
+      for (const object of worldObjects) {
+        if (!object.mesh.visible) continue;
+        const distance = Math.hypot(state.x - object.position.x, state.z - object.position.z);
+        if (distance < object.radius && distance < nearestDistance) {
+          nearest = object;
+          nearestDistance = distance;
+        }
+      }
+      return nearest;
+    }
+    function canRepair(part) {
+      if (state.repairs[part]) return false;
+      if (part === "hull") return state.ferrite >= 3;
+      if (part === "engine") return state.ferrite >= 2 && state.crystal >= 2;
+      return state.ferrite >= 1 && state.crystal >= 3;
+    }
+    function repairPart(part) {
+      if (!canRepair(part)) {
+        const needs = part === "hull" ? "3 ferrite" : part === "engine" ? "2 ferrite and 2 ion crystals" : "1 ferrite and 3 ion crystals";
+        toast(`Not enough materials. This repair needs ${needs}.`);
+        return;
+      }
+      if (part === "hull") state.ferrite -= 3;
+      if (part === "engine") { state.ferrite -= 2; state.crystal -= 2; }
+      if (part === "nav") { state.ferrite -= 1; state.crystal -= 3; }
+      state.repairs[part] = true;
+      const done = Object.values(state.repairs).filter(Boolean).length;
+      toast(done === 3 ? "All systems restored. Return to your ship to launch." : `${part.toUpperCase()} system restored.`);
+      updateHud();
+      createSave();
+    }
+    function useAction() {
+      if (!state.active) return;
+      const target = nearestAction();
+      if (!target) { toast("Nothing within reach."); return; }
+      if (target.type === "resource") {
+        const kind = target.resource.type;
+        toast(kind === "ferrite" ? "FERRITE · Mine with the laser beam." : "ION CRYSTAL · Mine with the laser beam.");
+        return;
+      }
+      if (target.type === "beacon") {
+        toast("Signal fragment recovered: three repair signatures remain in the debris field.");
+        beaconOrb.material.color.setHex(0xaffff5);
+        return;
+      }
+      if (target.type === "ship") {
+        if (Object.values(state.repairs).every(Boolean)) {
+          toast("Ship systems nominal. Launch sequence initiated. You made it off Borg.");
+          state.active = false;
+          setTimeout(showMenu, 2200);
+        } else {
+          const part = ["hull", "engine", "nav"].find(name => !state.repairs[name]);
+          repairPart(part);
+        }
+      }
+    }
+    function mine() {
+      if (!state.active || state.laser < 8) {
+        if (state.active) toast("Laser cell depleted. Wait for the cell to recharge.");
+        return;
+      }
+      raycaster.setFromCamera(screenCenter, camera);
+      const hits = raycaster.intersectObjects(resourceMeshes.filter(mesh => mesh.visible), false);
+      const hit = hits.find(item => item.distance < 22);
+      if (!hit) { toast("Aim at a nearby mineral deposit to mine."); return; }
+      const resource = resources.find(item => item.mesh === hit.object);
+      if (!resource) return;
+      resource.amount -= 1;
+      resource.mesh.visible = false;
+      if (resource.type === "ferrite") state.ferrite += 3;
+      else state.crystal += 2;
+      state.laser = Math.max(0, state.laser - 8);
+      updateHud();
+      toast(resource.type === "ferrite" ? "+3 ferrite salvaged" : "+2 ion crystals salvaged");
+      if (performance.now() < beamUntil) scene.remove(scene.getObjectByName("mining-beam"));
+      const beam = new THREE.Mesh(
+        new THREE.CylinderGeometry(.025, .04, hit.distance, 7),
+        new THREE.MeshBasicMaterial({ color: 0x73fff0, transparent: true, opacity: .82 })
+      );
+      beam.name = "mining-beam";
+      beam.position.copy(camera.position).add(hit.point).multiplyScalar(.5);
+      beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), hit.point.clone().sub(camera.position).normalize());
+      scene.add(beam);
+      beamUntil = performance.now() + 150;
+      setTimeout(() => scene.remove(beam), 170);
+    }
+
+    const introScenes = [
+      ["The assignment", "You and four crewmates were sent to investigate a repeating signal from the uncharted world Borg."],
+      ["Contact", "A field of electromagnetic force bloomed across your flight path. Every console went dark. The ship fell out of the sky."],
+      ["The only voice", "You wake alone beside the wreck. The flight recorder has no heartbeat from the other four. Your suit is already losing pressure."],
+      ["Survive", "Repair the ship. Keep life support, your jetpack, laser cell, and hazard seals from running dry. Find out who—or what—sent the signal."]
+    ];
+    function startIntro() {
+      state.active = false;
+      state.intro = true;
+      state.dead = false;
+      ui.menu.classList.add("hidden");
+      ui.hud.classList.add("hidden");
+      ui.intro.classList.remove("hidden");
+      document.querySelector("#intro-progress").style.width = "0%";
+      let index = 0;
+      const present = () => {
+        if (!state.intro) return;
+        const [title, text] = introScenes[index];
+        document.querySelector("#intro-title").textContent = title;
+        document.querySelector("#intro-text").textContent = text;
+        document.querySelector("#intro-progress").style.width = `${((index + 1) / introScenes.length) * 100}%`;
+        index++;
+        if (index < introScenes.length) introTimers.push(setTimeout(present, 3800));
+        else introTimers.push(setTimeout(beginGame, 4000));
+      };
+      present();
+    }
+    function beginGame() {
+      state.intro = false;
+      ui.intro.classList.add("hidden");
+      ui.hud.classList.remove("hidden");
+      ui.crosshair.classList.remove("hidden");
+      ui.help.classList.remove("hidden");
+      state.active = true;
+      state.dead = false;
+      createSave();
+      updateHud();
+      renderer.domElement.requestPointerLock?.();
+      toast("Wake cycle complete. The wreck is behind you.");
+    }
+    function startNewUniverse() {
+      state.x = 0; state.z = 7; state.yaw = Math.PI; state.pitch = -.04; state.velocityY = 0;
+      state.life = 100; state.jet = 100; state.hazard = 100; state.laser = 100;
+      state.ferrite = 0; state.crystal = 0;
+      state.repairs = { hull: false, engine: false, nav: false };
+      resources.forEach(resource => { resource.amount = 1; resource.mesh.visible = true; });
+      state.currentUniverseId = `universe-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      state.saves = [];
+      const universeNumber = state.universes.length + 1;
+      state.universes.push({
+        id: state.currentUniverseId,
+        name: `Borg · Universe ${universeNumber}`,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+        saves: []
+      });
+      writeSaves();
+      startIntro();
+    }
+    function startContinue() { showUniverses(); }
+    function showDeathScreen() {
+      state.dead = true;
+      state.active = false;
+      document.exitPointerLock?.();
+      ui.death.classList.remove("hidden");
+      ui.hud.classList.add("hidden");
+      ui.crosshair.classList.add("hidden");
+      ui.prompt.classList.add("hidden");
+      ui.help.classList.add("hidden");
+      populateSaveList(ui.deathSaves, selectRecoveryPoint);
+    }
+
+    document.querySelector("#new-game").addEventListener("click", startNewUniverse);
+    document.querySelector("#continue-game").addEventListener("click", startContinue);
+    document.querySelector("#intro-skip").addEventListener("click", () => {
+      introTimers.forEach(clearTimeout);
+      introTimers = [];
+      beginGame();
+    });
+    document.querySelector("#death-menu").addEventListener("click", showMenu);
+    document.querySelector("#close-saves").addEventListener("click", () => {
+      ui.saveScreen.classList.add("hidden");
+      if (!state.active) ui.menu.classList.remove("hidden");
+      document.querySelector("#save-eyebrow").textContent = "Field recorder";
+      document.querySelector("#save-title").textContent = "Recovery points";
+      document.querySelector("#save-description").textContent = "Automatic records are created every minute and kept as a short history.";
+    });
+    document.addEventListener("keydown", event => {
+      if (event.code === "Escape" && ui.saveScreen.classList.contains("hidden") && state.active) {
+        document.querySelector("#save-eyebrow").textContent = "Field recorder";
+        document.querySelector("#save-title").textContent = "Recovery points";
+        document.querySelector("#save-description").textContent = "Automatic records are created every minute and kept as a short history.";
+        ui.saveScreen.classList.remove("hidden");
+        populateSaveList(ui.saveList, selectRecoveryPoint);
+        document.exitPointerLock?.();
+        return;
+      }
+      if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.code)) event.preventDefault();
+      keys.add(event.code);
+      if (event.repeat) return;
+      if (event.code === "KeyE") useAction();
+      if (event.code === "KeyF" && state.active) {
+        const restore = Math.min(30, 100 - state.life, state.ferrite);
+        if (restore <= 0) toast("You need ferrite to replenish life support.");
+        else { state.ferrite -= restore; state.life += restore; updateHud(); toast("Life-support reserves replenished."); }
+      }
+      if (event.code === "KeyQ" && state.active) {
+        const restore = Math.min(30, 100 - state.hazard, state.crystal);
+        if (restore <= 0) toast("You need ion crystals to restore the hazard seal.");
+        else { state.crystal -= restore; state.hazard += restore; updateHud(); toast("Hazard seal restored."); }
+      }
+      if (event.code === "KeyR" && state.active) {
+        if (state.jet >= 100 && state.laser >= 100) toast("Jetpack and laser cells are already charged.");
+        else if (state.crystal < 1) toast("You need an ion crystal to recharge suit systems.");
+        else {
+          state.crystal -= 1;
+          state.laser = Math.min(100, state.laser + 50);
+          state.jet = Math.min(100, state.jet + 50);
+          updateHud();
+          toast("Suit energy routed to jetpack and laser.");
+        }
+      }
+    });
+    document.addEventListener("keyup", event => keys.delete(event.code));
+    document.addEventListener("mousemove", event => {
+      if (!state.active || document.pointerLockElement !== renderer.domElement) return;
+      state.yaw -= event.movementX * .0022;
+      state.pitch = THREE.MathUtils.clamp(state.pitch - event.movementY * .0018, -1.1, 1.1);
+    });
+    document.addEventListener("pointerlockchange", () => {
+      state.pointerLocked = document.pointerLockElement === renderer.domElement;
+    });
+    renderer.domElement.addEventListener("click", () => {
+      if (state.active && !state.pointerLocked && ui.saveScreen.classList.contains("hidden")) renderer.domElement.requestPointerLock?.();
+      else if (state.active && state.pointerLocked) mine();
+    });
+    document.addEventListener("contextmenu", event => event.preventDefault());
+    window.addEventListener("resize", () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+      renderer.setPixelRatio(Math.min(devicePixelRatio, 1.7));
+    });
+    window.addEventListener("beforeunload", () => {
+      if (state.active && Date.now() - state.lastSave > 10000) createSave();
+    });
+
+    function update(dt, now) {
+      if (!state.active) return;
+      const forward = new THREE.Vector3(-Math.sin(state.yaw), 0, -Math.cos(state.yaw));
+      const right = new THREE.Vector3(Math.cos(state.yaw), 0, -Math.sin(state.yaw));
+      const direction = new THREE.Vector3();
+      if (keys.has("KeyW")) direction.add(forward);
+      if (keys.has("KeyS")) direction.sub(forward);
+      if (keys.has("KeyD")) direction.add(right);
+      if (keys.has("KeyA")) direction.sub(right);
+      if (direction.lengthSq()) direction.normalize();
+      const running = keys.has("ShiftLeft") || keys.has("ShiftRight");
+      const speed = running ? 8.5 : 5.2;
+      state.x += direction.x * speed * dt;
+      state.z += direction.z * speed * dt;
+      const jetting = (keys.has("Space") || keys.has("Spacebar")) && state.jet > 0;
+      if (jetting) {
+        state.velocityY = 5.5;
+        state.jet = Math.max(0, state.jet - 18 * dt);
+        state.onGround = false;
+      } else if (!state.onGround) {
+        state.velocityY -= 13 * dt;
+      }
+      let height = camera.position.y + state.velocityY * dt;
+      if (height <= 1.8) {
+        height = 1.8;
+        state.velocityY = 0;
+        state.onGround = true;
+      }
+      camera.position.set(state.x, height, state.z);
+      if (!jetting) state.jet = Math.min(100, state.jet + 9 * dt);
+      state.life = Math.max(0, state.life - .16 * dt);
+      state.hazard = Math.max(0, state.hazard - .12 * dt);
+      state.laser = Math.min(100, state.laser + 2.8 * dt);
+      if (state.life <= 0 || state.hazard <= 0) { showDeathScreen(); return; }
+      camera.rotation.order = "YXZ";
+      camera.rotation.set(state.pitch, state.yaw, 0);
+      const nearest = nearestAction();
+      if (nearest?.type === "ship") {
+        ui.prompt.textContent = Object.values(state.repairs).every(Boolean) ? "[ E ] LAUNCH STARSHIP" : `[ E ] REPAIR ${["hull", "engine", "nav"].find(name => !state.repairs[name]).toUpperCase()} SYSTEM`;
+      } else if (nearest?.type === "beacon") ui.prompt.textContent = "[ E ] READ SIGNAL FRAGMENT";
+      else if (nearest?.type === "resource") ui.prompt.textContent = `[ LEFT CLICK ] MINE ${nearest.resource.type === "ferrite" ? "FERRITE" : "ION CRYSTAL"}`;
+      if (nearest) ui.prompt.classList.remove("hidden");
+      else ui.prompt.classList.add("hidden");
+      if (Date.now() - state.lastSave >= 60000) createSave();
+      if (now % 300 < dt * 1000) updateHud();
+    }
+
+    function animate(now = performance.now()) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - lastFrame) / 1000, .05);
+      lastFrame = now;
+      update(dt, now);
+      beaconOrb.scale.setScalar(1 + Math.sin(now * .003) * .13);
+      fire.intensity = 2.2 + Math.sin(now * .01) * .7;
+      if (!state.active) {
+        camera.position.x += (Math.sin(now * .00012) * 8 - camera.position.x) * .002;
+        camera.position.z += (-3 - camera.position.z) * .002;
+        camera.position.y += (4.8 + Math.sin(now * .0002) * 1.3 - camera.position.y) * .002;
+        camera.lookAt(0, .8, -2);
+      }
+      renderer.render(scene, camera);
+    }
+
+    readSaves();
+    updateMenu();
+    animate();
+  </script>
+</body>
+</html>
