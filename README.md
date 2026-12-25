@@ -1,6 +1,6 @@
 # WAYFARER
 
-A small, browser-based 3D survival game on the hostile planet Borg. Start a new universe to watch the mission-recording intro, then scavenge minerals, maintain your suit, and repair the stranded starship.
+A small, browser-based 3D survival game on the frozen planet Borg. Explore an endlessly generated snowy landscape, harvest carbon- and oxygen-bearing plants, hunt peaceful wildlife for biomass, maintain your suit, and repair the stranded starship.
 
 ## Run
 
@@ -15,12 +15,15 @@ On iPhone and other touch devices, touch controls are enabled automatically. Use
 - **Shift** — sprint
 - **Space** — jetpack
 - **Left click** — mine a mineral deposit in the crosshair
+- **Left click** — also harvest alien plants or hunt passive wildlife
 - **E** — interact with the ship or signal beacon
-- **F** — replenish life support with ferrite
+- **I** — open or close your inventory
+- **1–6** — select a hotbar slot
+- **F** — replenish life support with oxygen spores or ferrite
 - **Q** — restore the hazard seal with ion crystals
 - **R** — spend an ion crystal to recharge the jetpack and laser
 - **Escape** — open recovery points and release the cursor
 
-With touch controls enabled, move with the left virtual joystick, drag on the right side to look, and use the on-screen buttons for jetpack, mining, interaction, suit systems, and sprint.
+With touch controls enabled, move with the left virtual joystick, drag on the right side to look, and use the on-screen buttons for jetpack, mining, interaction, suit systems, inventory, and sprint. The hotbar and inventory button are also available while playing.
 
 The recorder automatically saves every minute, keeps the latest 12 recovery points per universe, and also records important repair progress. Continue from the title screen to choose a saved universe. If life support or the hazard seal runs out, choose a recovery point from the death screen.

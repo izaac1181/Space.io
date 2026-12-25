@@ -3,17 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#07131c">
-  <title>WAYFARER — A stranded-planet survival game</title>
+  <meta name="theme-color" content="#101d2a">
+  <title>WAYFARER — A frozen-planet survival game</title>
   <style>
     :root {
       color-scheme: dark;
       --ink: #e6f4f1;
       --muted: #9db6b4;
-      --cyan: #67e5dd;
-      --orange: #ffb56b;
-      --glass: rgba(5, 17, 24, .72);
-      --line: rgba(143, 220, 213, .25);
+      --cyan: #9de8ef;
+      --orange: #ffd28b;
+      --glass: rgba(9, 20, 32, .76);
+      --line: rgba(174, 218, 237, .3);
     }
 
     * { box-sizing: border-box; }
@@ -21,7 +21,7 @@
       margin: 0;
       overflow: hidden;
       color: var(--ink);
-      background: #07131c;
+      background: #101d2a;
       font: 14px/1.45 "Avenir Next", Avenir, "Segoe UI", sans-serif;
       letter-spacing: .025em;
     }
@@ -103,6 +103,25 @@
     .objective p { margin: 0; color: #adc1bd; font-size: 12px; }
     .status { color: var(--orange); margin-top: 8px; font-size: 10px; letter-spacing: .1em; }
     .inventory { color: #bdcfcc; text-align: right; font: 11px/1.8 ui-monospace, monospace; }
+    .inventory-panel { min-width: 220px; padding: 12px 14px; pointer-events: auto; }
+    .inventory-panel #inventory { text-align: left; }
+    .inventory-panel .action { width: 100%; margin-top: 8px; padding: 7px 10px; font-size: 10px; }
+    #hotbar {
+      position: fixed; z-index: 7; left: 50%; bottom: 20px; transform: translateX(-50%);
+      display: flex; gap: 6px; padding: 7px; pointer-events: auto;
+    }
+    .hotbar-slot {
+      width: 58px; min-height: 55px; border: 1px solid var(--line); color: var(--ink);
+      background: rgba(8, 20, 30, .88); cursor: pointer; text-align: center;
+    }
+    .hotbar-slot.selected { border-color: var(--cyan); box-shadow: inset 0 0 18px rgba(157, 232, 239, .2); }
+    .hotbar-slot span { display: block; color: var(--cyan); font-size: 17px; line-height: 1.2; }
+    .hotbar-slot small { color: #c4d5dc; font-size: 9px; }
+    #pack-screen { z-index: 9; }
+    #pack-items { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; margin: 18px 0; }
+    .pack-item { padding: 13px; border: 1px solid var(--line); background: rgba(255,255,255,.035); }
+    .pack-item strong { display: block; color: var(--cyan); font-size: 12px; }
+    .pack-item span { color: var(--muted); font: 12px ui-monospace, monospace; }
     #prompt {
       position: fixed; z-index: 5; left: 50%; top: 57%; transform: translate(-50%, -50%);
       padding: 9px 14px; color: white; font-size: 11px; letter-spacing: .09em;
@@ -147,6 +166,7 @@
       color: rgba(221,239,235,.73); font-size: 10px; letter-spacing: .08em;
       pointer-events: none; white-space: nowrap;
     }
+    body:not(.touch-active) #help { bottom: 94px; }
     .touch-controls {
       position: fixed; z-index: 6; inset: 0; pointer-events: none;
       touch-action: none; user-select: none; -webkit-user-select: none;
@@ -204,6 +224,13 @@
       .vital { grid-template-columns: 76px 1fr 26px; gap: 5px; }
       .hud-bottom { align-items: flex-start; flex-direction: column; }
       .inventory { text-align: left; }
+      .inventory-panel { min-width: 0; width: 100%; }
+      #hotbar { bottom: calc(12px + env(safe-area-inset-bottom)); gap: 3px; padding: 4px; }
+      .hotbar-slot { width: min(14vw, 52px); min-height: 48px; }
+      body.touch-active #hotbar { bottom: calc(220px + env(safe-area-inset-bottom)); }
+      body.touch-active .hud-bottom .objective { margin-bottom: 110px; }
+      .inventory-panel { position: fixed; top: 100px; left: 18px; width: min(150px, 40vw); }
+      .inventory-panel #inventory { font-size: 9px; }
       #help { bottom: 10px; white-space: normal; width: 90%; text-align: center; }
       #look-pad { top: 25%; bottom: 160px; }
       #joystick { width: 116px; height: 116px; }
@@ -227,8 +254,8 @@
     <div class="menu-card">
       <div class="eyebrow">A frontier survival story</div>
       <h1>WAYFARER</h1>
-      <p class="subtitle">The signal was not meant for you.</p>
-      <p class="menu-copy">A survey mission. A vanished crew. One silent world at the edge of known space. Rebuild your ship, keep your systems alive, and decide what to do with the signal that brought you here.</p>
+      <p class="subtitle">A cold world. An endless frontier.</p>
+      <p class="menu-copy">A survey mission. A vanished crew. A frozen world beneath an endless sky. Gather strange plants and minerals, watch the quiet wildlife, and rebuild your ship to leave the snow behind.</p>
       <div class="button-row">
         <button id="new-game" class="action">Create new universe</button>
         <button id="continue-game" class="action secondary">Continue</button>
@@ -269,12 +296,16 @@
         <p id="objective-copy">Survey the wreck and scavenge materials to repair its systems.</p>
         <div id="objective-status" class="status"></div>
       </div>
-      <div id="inventory" class="inventory"></div>
+      <div class="inventory-panel panel">
+        <div id="inventory" class="inventory"></div>
+        <button id="open-pack" class="action secondary" type="button">Open inventory · I</button>
+      </div>
     </div>
   </div>
+  <div id="hotbar" class="panel hidden" aria-label="Hotbar"></div>
   <div id="crosshair" class="hidden"></div>
   <div id="prompt" class="hidden"></div>
-  <div id="help" class="hidden">WASD MOVE · SHIFT SPRINT · MOUSE LOOK · SPACE JETPACK · CLICK MINE · E INTERACT · F AIR · Q SEAL · R RECHARGE · ESC SAVES</div>
+  <div id="help" class="hidden">WASD MOVE · SHIFT SPRINT · MOUSE LOOK · SPACE JETPACK · CLICK MINE / HUNT · E INTERACT · I PACK · ESC SAVES</div>
   <div id="touch-controls" class="touch-controls hidden" aria-label="Touchscreen game controls">
     <div id="look-pad" aria-label="Drag to look"><span id="look-hint">DRAG TO LOOK</span></div>
     <div id="joystick" aria-label="Move joystick"><div id="joystick-knob"></div></div>
@@ -287,6 +318,7 @@
       <button class="touch-action" type="button" data-action="recharge" aria-label="Recharge jetpack and laser">CELL</button>
       <button class="touch-action" type="button" data-action="sprint" aria-label="Sprint">RUN</button>
       <button class="touch-action" type="button" data-action="saves" aria-label="Open recovery points">SAVES</button>
+      <button class="touch-action" type="button" data-action="pack" aria-label="Open inventory">PACK</button>
     </div>
   </div>
   <div id="toast" class="toast"></div>
@@ -298,6 +330,16 @@
       <p>Your field recorder preserved several recovery points. Choose a save to return to.</p>
       <div id="death-saves" class="save-list"></div>
       <button id="death-menu" class="action secondary">Return to title</button>
+    </div>
+  </section>
+
+  <section id="pack-screen" class="screen hidden">
+    <div class="modal-card panel">
+      <div class="eyebrow">Field kit</div>
+      <h2>Inventory</h2>
+      <p>Harvested materials and samples carried on your expedition.</p>
+      <div id="pack-items"></div>
+      <button id="close-pack" class="action secondary" type="button">Close inventory</button>
     </div>
   </section>
 
@@ -317,8 +359,8 @@
     const SAVE_KEY = "wayfarer-universe-v1";
     const MAX_SAVES = 12;
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x07131c);
-    scene.fog = new THREE.FogExp2(0x9a7563, 0.008);
+    scene.background = new THREE.Color(0x9fb7c8);
+    scene.fog = new THREE.FogExp2(0xb7c9d4, 0.006);
     const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 700);
     camera.position.set(0, 1.8, 8);
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
@@ -331,25 +373,16 @@
     renderer.toneMappingExposure = 1.15;
     document.querySelector("#world").append(renderer.domElement);
 
-    scene.add(new THREE.HemisphereLight(0xb5e1e4, 0x543728, 2.1));
-    const sunlight = new THREE.DirectionalLight(0xffdbac, 3.2);
+    scene.add(new THREE.HemisphereLight(0xd8efff, 0x465b6c, 2.2));
+    const sunlight = new THREE.DirectionalLight(0xe4f2ff, 3.1);
     sunlight.position.set(-45, 70, 38);
     sunlight.castShadow = true;
     sunlight.shadow.mapSize.set(1024, 1024);
     scene.add(sunlight);
 
-    const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(800, 800, 1, 1),
-      new THREE.MeshStandardMaterial({ color: 0x8c6654, roughness: 1, metalness: 0 })
-    );
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.y = -0.15;
-    ground.receiveShadow = true;
-    scene.add(ground);
-
     const sky = new THREE.Mesh(
       new THREE.SphereGeometry(360, 32, 24),
-      new THREE.MeshBasicMaterial({ color: 0x111f2a, side: THREE.BackSide })
+      new THREE.MeshBasicMaterial({ color: 0x9fb8ca, side: THREE.BackSide })
     );
     scene.add(sky);
 
@@ -370,7 +403,7 @@
     scene.add(planet);
     const planetCloud = new THREE.Mesh(
       new THREE.SphereGeometry(17.25, 32, 24),
-      new THREE.MeshBasicMaterial({ color: 0x9a795f, transparent: true, opacity: .12, side: THREE.BackSide })
+      new THREE.MeshBasicMaterial({ color: 0xb5d0df, transparent: true, opacity: .16, side: THREE.BackSide })
     );
     planetCloud.position.copy(planet.position);
     scene.add(planetCloud);
@@ -378,14 +411,20 @@
     const worldObjects = [];
     const resources = [];
     const resourceMeshes = [];
+    const animals = [];
+    const animalMeshes = [];
+    const terrainChunks = new Map();
+    const depletedResources = new Set();
+    const defeatedAnimals = new Set();
+    const chunkSize = 48;
     const shipPosition = new THREE.Vector3(2, 0, -5);
     const ship = new THREE.Group();
     ship.position.copy(shipPosition);
     scene.add(ship);
     const shipMaterials = [
-      new THREE.MeshStandardMaterial({ color: 0x9ca8a3, metalness: .72, roughness: .36 }),
-      new THREE.MeshStandardMaterial({ color: 0x293d43, metalness: .55, roughness: .42 }),
-      new THREE.MeshStandardMaterial({ color: 0xd68558, metalness: .5, roughness: .4 })
+      new THREE.MeshStandardMaterial({ color: 0xc3d0d5, metalness: .82, roughness: .27 }),
+      new THREE.MeshStandardMaterial({ color: 0x263e50, metalness: .7, roughness: .32 }),
+      new THREE.MeshStandardMaterial({ color: 0xe59a57, metalness: .62, roughness: .3 })
     ];
     const hull = new THREE.Mesh(new THREE.CapsuleGeometry(.8, 3.2, 5, 10), shipMaterials[0]);
     hull.rotation.x = Math.PI / 2;
@@ -397,74 +436,274 @@
     cockpit.scale.set(1, .65, .8);
     cockpit.position.set(0, 1.05, 1.2);
     ship.add(cockpit);
+    const noseCone = new THREE.Mesh(new THREE.ConeGeometry(.52, 1.15, 12), shipMaterials[0]);
+    noseCone.rotation.x = Math.PI / 2;
+    noseCone.position.set(0, .8, 2.05);
+    ship.add(noseCone);
     for (const side of [-1, 1]) {
-      const wing = new THREE.Mesh(new THREE.BoxGeometry(2.1, .13, 1.15), shipMaterials[1]);
-      wing.position.set(side * 1.35, .58, -.35);
-      wing.rotation.y = side * -.13;
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(2.9, .16, 1.75), shipMaterials[1]);
+      wing.position.set(side * 1.45, .58, -.45);
+      wing.rotation.y = side * -.19;
       wing.castShadow = true;
       ship.add(wing);
+      const wingMark = new THREE.Mesh(new THREE.BoxGeometry(.78, .025, .24), shipMaterials[2]);
+      wingMark.position.set(side * 1.62, .68, -.42);
+      wingMark.rotation.y = side * -.19;
+      ship.add(wingMark);
       const engine = new THREE.Mesh(new THREE.CylinderGeometry(.19, .27, .7, 12), shipMaterials[2]);
       engine.rotation.x = Math.PI / 2;
       engine.position.set(side * .48, .55, -2.05);
       ship.add(engine);
+      const landingLeg = new THREE.Mesh(new THREE.CylinderGeometry(.055, .08, .68, 8), shipMaterials[1]);
+      landingLeg.position.set(side * .72, .29, .72);
+      landingLeg.rotation.z = side * -.3;
+      ship.add(landingLeg);
+      const landingPad = new THREE.Mesh(new THREE.CylinderGeometry(.18, .18, .09, 10), shipMaterials[2]);
+      landingPad.position.set(side * .82, -.02, .72);
+      ship.add(landingPad);
     }
+    const belly = new THREE.Mesh(new THREE.CylinderGeometry(.48, .62, 1.45, 12), shipMaterials[1]);
+    belly.position.set(0, .3, -.25);
+    belly.rotation.x = Math.PI / 2;
+    ship.add(belly);
+    const antenna = new THREE.Mesh(new THREE.CylinderGeometry(.025, .045, 1.05, 8), shipMaterials[2]);
+    antenna.position.set(0, 1.55, -.65);
+    ship.add(antenna);
     const fire = new THREE.PointLight(0xff7540, 3, 6);
     fire.position.set(0, .6, -2.4);
     ship.add(fire);
     worldObjects.push({ type: "ship", position: shipPosition, radius: 5, mesh: ship });
 
-    const rockMaterial = new THREE.MeshStandardMaterial({ color: 0x947d6b, roughness: .95 });
-    const crystalMaterial = new THREE.MeshStandardMaterial({ color: 0x69d7cd, emissive: 0x174c50, emissiveIntensity: 1.1, roughness: .25 });
+    const rockMaterial = new THREE.MeshStandardMaterial({ color: 0x8194a1, roughness: .95 });
+    const crystalMaterial = new THREE.MeshStandardMaterial({ color: 0x74ddeb, emissive: 0x174c50, emissiveIntensity: 1.1, roughness: .25 });
+    const oxygenPlantMaterial = new THREE.MeshStandardMaterial({ color: 0x8fd7c2, emissive: 0x17463b, emissiveIntensity: .35, roughness: .8 });
+    const carbonPlantMaterial = new THREE.MeshStandardMaterial({ color: 0x718c9c, emissive: 0x172b37, emissiveIntensity: .35, roughness: .8 });
+    const faunaCoatMaterials = [
+      new THREE.MeshStandardMaterial({ color: 0xb9cbd0, roughness: .92 }),
+      new THREE.MeshStandardMaterial({ color: 0x9eb7c0, roughness: .92 })
+    ];
+    const faunaDarkMaterial = new THREE.MeshStandardMaterial({ color: 0x344653, roughness: .85 });
+    const faunaEyeMaterial = new THREE.MeshBasicMaterial({ color: 0x172b32 });
     const resourcePoints = [
       [-5, 1.3, -9, "ferrite"], [8, 1.6, -3, "ferrite"], [-10, 1.1, -2, "ferrite"],
       [10, 1.25, -13, "ferrite"], [-3, 1.1, 3, "ferrite"], [14, 1.5, 5, "crystal"],
       [-14, 1.7, -13, "crystal"], [4, 1.2, 13, "crystal"], [18, 1.4, -7, "crystal"],
       [-19, 1.4, 6, "ferrite"], [24, 1.8, 10, "crystal"], [-23, 1.2, -8, "ferrite"]
     ];
-    function addResource(x, y, z, type) {
-      const mesh = new THREE.Mesh(
-        type === "crystal" ? new THREE.OctahedronGeometry(.85, 0) : new THREE.DodecahedronGeometry(1, 0),
-        type === "crystal" ? crystalMaterial : rockMaterial
-      );
+    function addResource(x, y, z, type, owner = null, id = null) {
+      let mesh;
+      if (type === "oxygen" || type === "carbon") {
+        mesh = new THREE.Group();
+        const leafMaterial = type === "oxygen" ? oxygenPlantMaterial : carbonPlantMaterial;
+        const stem = new THREE.Mesh(new THREE.CylinderGeometry(.055, .09, 1.05, 7), leafMaterial);
+        stem.position.y = .52;
+        mesh.add(stem);
+        for (let leaf = 0; leaf < 5; leaf++) {
+          const blade = new THREE.Mesh(new THREE.SphereGeometry(.2, 8, 6), leafMaterial);
+          blade.scale.set(.55, 1.65, .42);
+          blade.position.set(Math.sin(leaf * 1.26) * .24, .38 + leaf * .19, Math.cos(leaf * 1.26) * .24);
+          blade.rotation.z = Math.sin(leaf * 1.26) * .62;
+          mesh.add(blade);
+        }
+      } else {
+        mesh = new THREE.Mesh(
+          type === "crystal" ? new THREE.OctahedronGeometry(.85, 0) : new THREE.DodecahedronGeometry(1, 0),
+          type === "crystal" ? crystalMaterial : rockMaterial
+        );
+        mesh.scale.set(1 + Math.random() * .5, .8 + Math.random() * .7, 1 + Math.random() * .4);
+        mesh.rotation.set(Math.random() * 2, Math.random() * 2, Math.random() * 2);
+      }
       mesh.position.set(x, y, z);
-      mesh.scale.set(1 + Math.random() * .5, .8 + Math.random() * .7, 1 + Math.random() * .4);
-      mesh.rotation.set(Math.random() * 2, Math.random() * 2, Math.random() * 2);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      scene.add(mesh);
-      const resource = { type, mesh, amount: 1 };
+      mesh.traverse(part => {
+        if (part.isMesh) { part.castShadow = true; part.receiveShadow = true; }
+      });
+      (owner || scene).add(mesh);
+      const resource = { type, mesh, amount: 1, id: id || `fixed-${resources.length}`, chunkId: owner ? owner.name : null };
+      if (depletedResources.has(resource.id)) {
+        resource.amount = 0;
+        mesh.visible = false;
+      }
       resources.push(resource);
       resourceMeshes.push(mesh);
       worldObjects.push({ type: "resource", resource, position: mesh.position, radius: 1.8, mesh });
+      return resource;
     }
     resourcePoints.forEach(([x, y, z, type]) => addResource(x, y, z, type));
 
-    for (let i = 0; i < 150; i++) {
-      const x = (Math.random() - .5) * 220;
-      const z = (Math.random() - .5) * 220;
-      if (Math.hypot(x, z) < 27) continue;
-      const height = 1 + Math.random() * 6;
-      const rock = new THREE.Mesh(
-        new THREE.DodecahedronGeometry(1, 0),
-        new THREE.MeshStandardMaterial({ color: Math.random() > .5 ? 0x72594d : 0x6a645c, roughness: 1 })
-      );
-      rock.position.set(x, height / 2, z);
-      rock.scale.set(.5 + Math.random() * 1.4, height, .5 + Math.random() * 1.4);
-      rock.rotation.y = Math.random() * Math.PI;
-      rock.castShadow = true;
-      rock.receiveShadow = true;
-      scene.add(rock);
+    const terrainMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .96 });
+    const terrainHeight = (x, z) => -.8 + Math.sin(x * .055) * 1.3 + Math.cos(z * .047) * .9 + Math.sin((x + z) * .025) * 1.6;
+    function seededRandom(cx, cz) {
+      let seed = (Math.imul(cx, 73856093) ^ Math.imul(cz, 19349663)) >>> 0;
+      return () => {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        return seed / 4294967296;
+      };
     }
+    function createAnimal(owner, cx, cz, index, x, z, random) {
+      const id = `fauna-${cx}-${cz}-${index}`;
+      const animal = new THREE.Group();
+      animal.name = id;
+      const coat = faunaCoatMaterials[random() > .5 ? 0 : 1];
+      const dark = faunaDarkMaterial;
+      const body = new THREE.Mesh(new THREE.SphereGeometry(.55, 12, 9), coat);
+      body.scale.set(1.25, .75, .72);
+      body.position.y = .8;
+      animal.add(body);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(.32, 10, 8), coat);
+      head.position.set(0, 1.12, .68);
+      animal.add(head);
+      for (const side of [-1, 1]) {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(.065, .085, .55, 7), dark);
+        leg.position.set(side * .32, .3, side * .14);
+        animal.add(leg);
+        const ear = new THREE.Mesh(new THREE.ConeGeometry(.085, .34, 6), coat);
+        ear.position.set(side * .2, 1.48, .68);
+        ear.rotation.z = side * -.28;
+        animal.add(ear);
+      }
+      for (const side of [-1, 1]) {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(.045, 6, 6), faunaEyeMaterial);
+        eye.position.set(side * .2, 1.18, .94);
+        animal.add(eye);
+      }
+      animal.position.set(x, terrainHeight(x, z), z);
+      animal.rotation.y = random() * Math.PI * 2;
+      owner.add(animal);
+      const target = body;
+      target.userData.animalId = id;
+      const entry = { id, group: animal, target, homeY: animal.position.y };
+      animals.push(entry);
+      animalMeshes.push(target);
+      worldObjects.push({ type: "animal", position: animal.position, radius: 5, mesh: animal });
+      if (defeatedAnimals.has(id)) animal.visible = false;
+    }
+    function buildChunk(cx, cz) {
+      const id = `${cx},${cz}`;
+      if (terrainChunks.has(id)) return;
+      const owner = new THREE.Group();
+      owner.name = `terrain-${id}`;
+      const segments = 18;
+      const positions = [];
+      const colors = [];
+      const indices = [];
+      const snow = new THREE.Color(0xe4edf0);
+      const blueIce = new THREE.Color(0xa6c0cd);
+      for (let row = 0; row <= segments; row++) {
+        for (let column = 0; column <= segments; column++) {
+          const x = column / segments * chunkSize;
+          const z = row / segments * chunkSize;
+          const height = terrainHeight(cx * chunkSize + x, cz * chunkSize + z);
+          positions.push(x, height, z);
+          const patch = Math.sin((cx * chunkSize + x) * .19) * Math.cos((cz * chunkSize + z) * .16);
+          const color = snow.clone().lerp(blueIce, THREE.MathUtils.clamp((patch + .55) * .28, .04, .42));
+          colors.push(color.r, color.g, color.b);
+        }
+      }
+      for (let row = 0; row < segments; row++) {
+        for (let column = 0; column < segments; column++) {
+          const a = row * (segments + 1) + column;
+          const b = a + segments + 1;
+          indices.push(a, b, a + 1, b, b + 1, a + 1);
+        }
+      }
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+      geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+      geometry.setIndex(indices);
+      geometry.computeVertexNormals();
+      const groundTile = new THREE.Mesh(geometry, terrainMaterial);
+      groundTile.position.set(cx * chunkSize, 0, cz * chunkSize);
+      groundTile.receiveShadow = true;
+      owner.add(groundTile);
+
+      const random = seededRandom(cx, cz);
+      for (let i = 0; i < 18; i++) {
+        const x = cx * chunkSize + 2 + random() * (chunkSize - 4);
+        const z = cz * chunkSize + 2 + random() * (chunkSize - 4);
+        if (Math.hypot(x, z + 2) < 25) continue;
+        const height = .45 + random() * 1.4;
+        const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 0), rockMaterial);
+        rock.position.set(x, terrainHeight(x, z) + height * .35, z);
+        rock.scale.set(.45 + random(), height, .45 + random());
+        rock.rotation.set(random(), random() * Math.PI, random());
+        rock.castShadow = true;
+        owner.add(rock);
+      }
+      for (let i = 0; i < 5; i++) {
+        const x = cx * chunkSize + 3 + random() * (chunkSize - 6);
+        const z = cz * chunkSize + 3 + random() * (chunkSize - 6);
+        if (Math.hypot(x, z + 2) < 25) continue;
+        const type = random() > .53 ? "oxygen" : "carbon";
+        addResource(x, terrainHeight(x, z), z, type, owner, `plant-${cx}-${cz}-${i}`);
+      }
+      for (let i = 0; i < 4; i++) {
+        const x = cx * chunkSize + 3 + random() * (chunkSize - 6);
+        const z = cz * chunkSize + 3 + random() * (chunkSize - 6);
+        if (Math.hypot(x, z + 2) < 25) continue;
+        addResource(x, terrainHeight(x, z) + .5, z, random() > .55 ? "crystal" : "ferrite", owner, `mineral-${cx}-${cz}-${i}`);
+      }
+      for (let i = 0; i < 2; i++) {
+        const x = cx * chunkSize + 5 + random() * (chunkSize - 10);
+        const z = cz * chunkSize + 5 + random() * (chunkSize - 10);
+        if (Math.hypot(x, z + 2) < 30) continue;
+        createAnimal(owner, cx, cz, i, x, z, random);
+      }
+      scene.add(owner);
+      terrainChunks.set(id, owner);
+    }
+    function updateTerrain(x, z) {
+      const cx = Math.floor(x / chunkSize);
+      const cz = Math.floor(z / chunkSize);
+      for (let dz = -1; dz <= 1; dz++) {
+        for (let dx = -1; dx <= 1; dx++) buildChunk(cx + dx, cz + dz);
+      }
+      for (const [id, chunk] of terrainChunks) {
+        const [chunkX, chunkZ] = id.split(",").map(Number);
+        if (Math.abs(chunkX - cx) <= 2 && Math.abs(chunkZ - cz) <= 2) continue;
+        scene.remove(chunk);
+        chunk.traverse(part => {
+          if (part.geometry && part !== chunk) part.geometry.dispose();
+        });
+        for (let index = resources.length - 1; index >= 0; index--) {
+          if (resources[index].chunkId !== chunk.name) continue;
+          const resource = resources[index];
+          const worldIndex = worldObjects.findIndex(object => object.resource === resource);
+          if (worldIndex !== -1) worldObjects.splice(worldIndex, 1);
+          resourceMeshes.splice(resourceMeshes.indexOf(resource.mesh), 1);
+          resources.splice(index, 1);
+        }
+        for (let index = animals.length - 1; index >= 0; index--) {
+          if (animals[index].group.parent !== chunk) continue;
+          const worldIndex = worldObjects.findIndex(object => object.mesh === animals[index].group);
+          if (worldIndex !== -1) worldObjects.splice(worldIndex, 1);
+          animalMeshes.splice(animalMeshes.indexOf(animals[index].target), 1);
+          animals.splice(index, 1);
+        }
+        terrainChunks.delete(id);
+      }
+    }
+    const snowGeometry = new THREE.BufferGeometry();
+    const snowPositions = [];
+    for (let i = 0; i < 260; i++) {
+      snowPositions.push((Math.random() - .5) * 58, Math.random() * 22, (Math.random() - .5) * 58);
+    }
+    snowGeometry.setAttribute("position", new THREE.Float32BufferAttribute(snowPositions, 3));
+    const snowCloud = new THREE.Points(
+      snowGeometry,
+      new THREE.PointsMaterial({ color: 0xf2fbff, size: .075, transparent: true, opacity: .7 })
+    );
+    snowCloud.frustumCulled = false;
+    scene.add(snowCloud);
 
     const beacon = new THREE.Group();
     beacon.position.set(0, 0, -3.2);
-    const beaconLight = new THREE.PointLight(0x64eee0, 2, 18);
+    const beaconLight = new THREE.PointLight(0x8beaff, 2, 18);
     beaconLight.position.y = 2.8;
     beacon.add(beaconLight);
     const beaconStem = new THREE.Mesh(new THREE.CylinderGeometry(.05, .09, 2.2, 8), shipMaterials[1]);
     beaconStem.position.y = 1.2;
     beacon.add(beaconStem);
-    const beaconOrb = new THREE.Mesh(new THREE.SphereGeometry(.27, 16, 12), new THREE.MeshBasicMaterial({ color: 0x71fff0 }));
+    const beaconOrb = new THREE.Mesh(new THREE.SphereGeometry(.27, 16, 12), new THREE.MeshBasicMaterial({ color: 0x9ceeff }));
     beaconOrb.position.y = 2.35;
     beacon.add(beaconOrb);
     scene.add(beacon);
@@ -475,7 +714,8 @@
       x: 0, z: 7, yaw: Math.PI, pitch: -.04, velocityY: 0, onGround: true,
       life: 100, jet: 100, hazard: 100, laser: 100,
       touchX: 0, touchY: 0,
-      ferrite: 0, crystal: 0, repairs: { hull: false, engine: false, nav: false },
+      ferrite: 0, crystal: 0, carbon: 0, oxygen: 0, biomass: 0,
+      selectedHotbar: 0, repairs: { hull: false, engine: false, nav: false },
       lastSave: 0, saves: [], universes: [], currentUniverseId: null
     };
     const keys = new Set();
@@ -496,6 +736,7 @@
       touchControls: document.querySelector("#touch-controls"),
       death: document.querySelector("#death-screen"), deathSaves: document.querySelector("#death-saves"),
       saveScreen: document.querySelector("#save-screen"), saveList: document.querySelector("#save-list"),
+      packScreen: document.querySelector("#pack-screen"), hotbar: document.querySelector("#hotbar"),
       toast: document.querySelector("#toast")
     };
 
@@ -529,9 +770,16 @@
     }
     function replenishLifeSupport() {
       if (!state.active) return;
-      const restore = Math.min(30, 100 - state.life, state.ferrite);
-      if (restore <= 0) toast("You need ferrite to replenish life support.");
-      else { state.ferrite -= restore; state.life += restore; updateHud(); toast("Life-support reserves replenished."); }
+      const oxygenSupply = state.oxygen > 0;
+      const restore = Math.min(30, 100 - state.life, oxygenSupply ? state.oxygen : state.ferrite);
+      if (restore <= 0) toast("You need oxygen spores or ferrite to replenish life support.");
+      else {
+        if (oxygenSupply) state.oxygen -= restore;
+        else state.ferrite -= restore;
+        state.life += restore;
+        updateHud();
+        toast(oxygenSupply ? "Plant oxygen routed into life support." : "Life-support reserves replenished.");
+      }
     }
     function restoreHazardSeal() {
       if (!state.active) return;
@@ -554,8 +802,10 @@
     function snapshot() {
       return {
         x: state.x, z: state.z, life: state.life, jet: state.jet, hazard: state.hazard, laser: state.laser,
-        ferrite: state.ferrite, crystal: state.crystal, repairs: { ...state.repairs },
-        resources: resources.map(resource => resource.amount)
+        ferrite: state.ferrite, crystal: state.crystal, carbon: state.carbon, oxygen: state.oxygen,
+        biomass: state.biomass, repairs: { ...state.repairs },
+        resources: resources.filter(resource => resource.chunkId === null).map(resource => resource.amount),
+        depletedResources: [...depletedResources], defeatedAnimals: [...defeatedAnimals]
       };
     }
     function writeSaves() {
@@ -589,19 +839,37 @@
       state.laser = Number.isFinite(data.laser) ? data.laser : 100;
       state.ferrite = Number.isFinite(data.ferrite) ? data.ferrite : 0;
       state.crystal = Number.isFinite(data.crystal) ? data.crystal : 0;
+      state.carbon = Number.isFinite(data.carbon) ? data.carbon : 0;
+      state.oxygen = Number.isFinite(data.oxygen) ? data.oxygen : 0;
+      state.biomass = Number.isFinite(data.biomass) ? data.biomass : 0;
+      depletedResources.clear();
+      (data.depletedResources || []).forEach(id => depletedResources.add(id));
+      defeatedAnimals.clear();
+      (data.defeatedAnimals || []).forEach(id => defeatedAnimals.add(id));
       state.lastSave = Date.now();
       state.repairs = { hull: false, engine: false, nav: false, ...data.repairs };
       resources.forEach((resource, index) => {
-        resource.amount = Number.isFinite(data.resources?.[index]) ? data.resources[index] : 1;
+        const oldAmount = Number.isFinite(data.resources?.[index]) ? data.resources[index] : 1;
+        resource.amount = depletedResources.has(resource.id) ? 0 : oldAmount;
         resource.mesh.visible = resource.amount > 0;
       });
+      animals.forEach(animal => {
+        animal.group.visible = !defeatedAnimals.has(animal.id);
+        animal.target.visible = !defeatedAnimals.has(animal.id);
+      });
+      updateTerrain(state.x, state.z);
       ui.death.classList.add("hidden");
       ui.saveScreen.classList.add("hidden");
+      ui.packScreen.classList.add("hidden");
       ui.menu.classList.add("hidden");
       state.dead = false;
       state.active = true;
       state.intro = false;
+      state.onGround = true;
+      state.velocityY = 0;
+      camera.position.set(state.x, terrainHeight(state.x, state.z) + 1.8, state.z);
       ui.hud.classList.remove("hidden");
+      ui.hotbar.classList.remove("hidden");
       ui.crosshair.classList.remove("hidden");
       ui.help.classList.remove("hidden");
       updateTouchVisibility();
@@ -703,12 +971,14 @@
       releaseTouchInputs();
       ui.menu.classList.remove("hidden");
       ui.hud.classList.add("hidden");
+      ui.hotbar.classList.add("hidden");
       ui.crosshair.classList.add("hidden");
       ui.prompt.classList.add("hidden");
       ui.help.classList.add("hidden");
       ui.intro.classList.add("hidden");
       ui.death.classList.add("hidden");
       ui.saveScreen.classList.add("hidden");
+      ui.packScreen.classList.add("hidden");
       document.exitPointerLock?.();
       updateTouchVisibility();
       document.querySelector("#save-eyebrow").textContent = "Field recorder";
@@ -766,9 +1036,59 @@
         document.querySelector(`#${id}-meter`).classList.toggle("warning", value < 30);
       }
     }
+    const hotbarItems = [
+      { key: "ferrite", label: "Ferrite", icon: "Fe" },
+      { key: "crystal", label: "Ion", icon: "◇" },
+      { key: "carbon", label: "Carbon", icon: "C" },
+      { key: "oxygen", label: "Oxygen", icon: "O₂" },
+      { key: "biomass", label: "Biomass", icon: "✦" },
+      { key: "laser", label: "Laser", icon: "⌁" }
+    ];
+    function renderHotbar() {
+      ui.hotbar.replaceChildren();
+      hotbarItems.forEach((item, index) => {
+        const slot = document.createElement("button");
+        slot.type = "button";
+        slot.className = `hotbar-slot${state.selectedHotbar === index ? " selected" : ""}`;
+        slot.setAttribute("aria-label", `${item.label}: ${item.key === "laser" ? "ready" : state[item.key]}`);
+        const icon = document.createElement("span");
+        icon.textContent = item.icon;
+        const count = document.createElement("small");
+        count.textContent = item.key === "laser" ? item.label : `${item.label} ${state[item.key]}`;
+        slot.append(icon, count);
+        slot.addEventListener("click", () => {
+          state.selectedHotbar = index;
+          renderHotbar();
+        });
+        ui.hotbar.append(slot);
+      });
+    }
+    function openInventory() {
+      if (!state.active) return;
+      const items = [
+        ["Ferrite", state.ferrite], ["Ion crystals", state.crystal],
+        ["Carbon samples", state.carbon], ["Oxygen spores", state.oxygen],
+        ["Wildlife biomass", state.biomass], ["Suit oxygen", Math.ceil(state.life)]
+      ];
+      const container = document.querySelector("#pack-items");
+      container.replaceChildren();
+      items.forEach(([label, amount]) => {
+        const entry = document.createElement("div");
+        entry.className = "pack-item";
+        const name = document.createElement("strong");
+        name.textContent = label;
+        const count = document.createElement("span");
+        count.textContent = String(amount);
+        entry.append(name, count);
+        container.append(entry);
+      });
+      ui.packScreen.classList.remove("hidden");
+      document.exitPointerLock?.();
+    }
     function updateHud() {
       setVitals({ life: state.life, jet: state.jet, hazard: state.hazard, laser: state.laser });
-      document.querySelector("#inventory").textContent = `FERRITE ${state.ferrite}  ·  ION CRYSTAL ${state.crystal}`;
+      document.querySelector("#inventory").textContent = `Fe ${state.ferrite} · ION ${state.crystal} · C ${state.carbon} · O₂ ${state.oxygen} · BIO ${state.biomass}`;
+      renderHotbar();
       document.querySelector("#coordinates").textContent = `BORG · ${Math.abs(Math.round(state.x * 10))}.${Math.round(Math.abs(state.x * 100) % 100)} / ${Math.abs(Math.round(state.z * 10))}.${Math.round(Math.abs(state.z * 100) % 100)}`;
       const done = Object.values(state.repairs).filter(Boolean).length;
       const title = document.querySelector("#objective-title");
@@ -829,6 +1149,10 @@
         toast(kind === "ferrite" ? "FERRITE · Mine with the laser beam." : "ION CRYSTAL · Mine with the laser beam.");
         return;
       }
+      if (target.type === "animal") {
+        toast("Quiet wildlife. Aim at it and left-click to collect biomass.");
+        return;
+      }
       if (target.type === "beacon") {
         toast("Signal fragment recovered: three repair signatures remain in the debris field.");
         beaconOrb.material.color.setHex(0xaffff5);
@@ -853,18 +1177,42 @@
         return;
       }
       raycaster.setFromCamera(screenCenter, camera);
-      const hits = raycaster.intersectObjects(resourceMeshes.filter(mesh => mesh.visible), false);
+      const targets = [...resourceMeshes.filter(mesh => mesh.visible), ...animalMeshes.filter(mesh => mesh.visible)];
+      const hits = raycaster.intersectObjects(targets, true);
       const hit = hits.find(item => item.distance < 22);
-      if (!hit) { toast("Aim at a nearby mineral deposit to mine."); return; }
-      const resource = resources.find(item => item.mesh === hit.object);
+      if (!hit) { toast("Aim at a nearby mineral deposit, plant, or peaceful animal."); return; }
+      let target = hit.object;
+      let resource = null;
+      while (target && !resource) {
+        resource = resources.find(item => item.mesh === target);
+        target = target.parent;
+      }
+      const animal = animals.find(item => item.target === hit.object || item.target === hit.object.parent);
+      if (animal) {
+        animal.group.visible = false;
+        animal.target.visible = false;
+        defeatedAnimals.add(animal.id);
+        state.biomass += 1;
+        state.laser = Math.max(0, state.laser - 8);
+        updateHud();
+        toast("+1 wildlife biomass collected");
+        return;
+      }
       if (!resource) return;
       resource.amount -= 1;
       resource.mesh.visible = false;
       if (resource.type === "ferrite") state.ferrite += 3;
-      else state.crystal += 2;
+      else if (resource.type === "crystal") state.crystal += 2;
+      else if (resource.type === "carbon") state.carbon += 2;
+      else if (resource.type === "oxygen") state.oxygen += 2;
+      depletedResources.add(resource.id);
       state.laser = Math.max(0, state.laser - 8);
       updateHud();
-      toast(resource.type === "ferrite" ? "+3 ferrite salvaged" : "+2 ion crystals salvaged");
+      const yields = {
+        ferrite: "+3 ferrite salvaged", crystal: "+2 ion crystals salvaged",
+        carbon: "+2 carbon samples harvested", oxygen: "+2 oxygen spores harvested"
+      };
+      toast(yields[resource.type]);
       if (performance.now() < beamUntil) scene.remove(scene.getObjectByName("mining-beam"));
       const beam = new THREE.Mesh(
         new THREE.CylinderGeometry(.025, .04, hit.distance, 7),
@@ -890,6 +1238,7 @@
       state.dead = false;
       ui.menu.classList.add("hidden");
       ui.hud.classList.add("hidden");
+      ui.hotbar.classList.add("hidden");
       ui.intro.classList.remove("hidden");
       document.querySelector("#intro-progress").style.width = "0%";
       let index = 0;
@@ -909,10 +1258,12 @@
       state.intro = false;
       ui.intro.classList.add("hidden");
       ui.hud.classList.remove("hidden");
+      ui.hotbar.classList.remove("hidden");
       ui.crosshair.classList.remove("hidden");
       ui.help.classList.remove("hidden");
       state.active = true;
       state.dead = false;
+      updateTerrain(state.x, state.z);
       updateTouchVisibility();
       createSave();
       updateHud();
@@ -921,10 +1272,17 @@
     }
     function startNewUniverse() {
       state.x = 0; state.z = 7; state.yaw = Math.PI; state.pitch = -.04; state.velocityY = 0;
+      state.onGround = true;
       state.life = 100; state.jet = 100; state.hazard = 100; state.laser = 100;
       state.ferrite = 0; state.crystal = 0;
+      state.carbon = 0; state.oxygen = 0; state.biomass = 0;
+      depletedResources.clear();
+      defeatedAnimals.clear();
       state.repairs = { hull: false, engine: false, nav: false };
       resources.forEach(resource => { resource.amount = 1; resource.mesh.visible = true; });
+      animals.forEach(animal => { animal.group.visible = true; animal.target.visible = true; });
+      updateTerrain(state.x, state.z);
+      camera.position.set(state.x, terrainHeight(state.x, state.z) + 1.8, state.z);
       state.currentUniverseId = `universe-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       state.saves = [];
       const universeNumber = state.universes.length + 1;
@@ -947,6 +1305,7 @@
       document.exitPointerLock?.();
       ui.death.classList.remove("hidden");
       ui.hud.classList.add("hidden");
+      ui.hotbar.classList.add("hidden");
       ui.crosshair.classList.add("hidden");
       ui.prompt.classList.add("hidden");
       ui.help.classList.add("hidden");
@@ -979,7 +1338,13 @@
       document.querySelector("#save-title").textContent = "Recovery points";
       document.querySelector("#save-description").textContent = "Automatic records are created every minute and kept as a short history.";
     });
+    document.querySelector("#open-pack").addEventListener("click", openInventory);
+    document.querySelector("#close-pack").addEventListener("click", () => ui.packScreen.classList.add("hidden"));
     document.addEventListener("keydown", event => {
+      if (event.code === "Escape" && !ui.packScreen.classList.contains("hidden")) {
+        ui.packScreen.classList.add("hidden");
+        return;
+      }
       if (event.code === "Escape" && ui.saveScreen.classList.contains("hidden") && state.active) {
         openRecoveryPoints();
         document.exitPointerLock?.();
@@ -989,6 +1354,14 @@
       keys.add(event.code);
       if (event.repeat) return;
       if (event.code === "KeyE") useAction();
+      if (event.code === "KeyI") {
+        if (ui.packScreen.classList.contains("hidden")) openInventory();
+        else ui.packScreen.classList.add("hidden");
+      }
+      if (/^Digit[1-6]$/.test(event.code)) {
+        state.selectedHotbar = Number(event.code.slice(-1)) - 1;
+        renderHotbar();
+      }
       if (event.code === "KeyF") replenishLifeSupport();
       if (event.code === "KeyQ") restoreHazardSeal();
       if (event.code === "KeyR") rechargeSuit();
@@ -1063,6 +1436,7 @@
         else if (action === "seal") restoreHazardSeal();
         else if (action === "recharge") rechargeSuit();
         else if (action === "saves") openRecoveryPoints();
+        else if (action === "pack") openInventory();
       });
       const releaseButton = event => {
         if (button.dataset.pointerId !== String(event.pointerId)) return;
@@ -1087,7 +1461,7 @@
     });
 
     function update(dt, now) {
-      if (!state.active) return;
+      if (!state.active || !ui.packScreen.classList.contains("hidden") || !ui.saveScreen.classList.contains("hidden")) return;
       const forward = new THREE.Vector3(-Math.sin(state.yaw), 0, -Math.cos(state.yaw));
       const right = new THREE.Vector3(Math.cos(state.yaw), 0, -Math.sin(state.yaw));
       const direction = new THREE.Vector3();
@@ -1102,6 +1476,7 @@
       const speed = running ? 8.5 : 5.2;
       state.x += direction.x * speed * dt;
       state.z += direction.z * speed * dt;
+      updateTerrain(state.x, state.z);
       const jetting = (keys.has("Space") || keys.has("Spacebar")) && state.jet > 0;
       if (jetting) {
         state.velocityY = 5.5;
@@ -1111,8 +1486,10 @@
         state.velocityY -= 13 * dt;
       }
       let height = camera.position.y + state.velocityY * dt;
-      if (height <= 1.8) {
-        height = 1.8;
+      const floorHeight = terrainHeight(state.x, state.z) + 1.8;
+      if (!jetting && state.onGround) height = floorHeight;
+      if (height <= floorHeight) {
+        height = floorHeight;
         state.velocityY = 0;
         state.onGround = true;
       }
@@ -1128,7 +1505,11 @@
       if (nearest?.type === "ship") {
         ui.prompt.textContent = Object.values(state.repairs).every(Boolean) ? "[ E ] LAUNCH STARSHIP" : `[ E ] REPAIR ${["hull", "engine", "nav"].find(name => !state.repairs[name]).toUpperCase()} SYSTEM`;
       } else if (nearest?.type === "beacon") ui.prompt.textContent = "[ E ] READ SIGNAL FRAGMENT";
-      else if (nearest?.type === "resource") ui.prompt.textContent = `[ LEFT CLICK ] MINE ${nearest.resource.type === "ferrite" ? "FERRITE" : "ION CRYSTAL"}`;
+      else if (nearest?.type === "animal") ui.prompt.textContent = "[ LEFT CLICK ] HUNT PEACEFUL WILDLIFE";
+      else if (nearest?.type === "resource") {
+        const labels = { ferrite: "FERRITE", crystal: "ION CRYSTAL", carbon: "CARBON PLANT", oxygen: "OXYGEN PLANT" };
+        ui.prompt.textContent = `[ LEFT CLICK ] HARVEST ${labels[nearest.resource.type] || "RESOURCE"}`;
+      }
       if (nearest) ui.prompt.classList.remove("hidden");
       else ui.prompt.classList.add("hidden");
       if (Date.now() - state.lastSave >= 60000) createSave();
@@ -1142,6 +1523,17 @@
       update(dt, now);
       beaconOrb.scale.setScalar(1 + Math.sin(now * .003) * .13);
       fire.intensity = 2.2 + Math.sin(now * .01) * .7;
+      animals.forEach((animal, index) => {
+        if (animal.group.visible) animal.group.position.y = animal.homeY + Math.sin(now * .0017 + index) * .025;
+      });
+      snowCloud.position.set(camera.position.x, terrainHeight(camera.position.x, camera.position.z), camera.position.z);
+      const flakes = snowGeometry.attributes.position;
+      for (let i = 0; i < flakes.count; i++) {
+        let y = flakes.getY(i) - dt * 1.8;
+        if (y < 0) y = 22;
+        flakes.setY(i, y);
+      }
+      flakes.needsUpdate = true;
       if (!state.active) {
         camera.position.x += (Math.sin(now * .00012) * 8 - camera.position.x) * .002;
         camera.position.z += (-3 - camera.position.z) * .002;
