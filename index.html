@@ -255,7 +255,7 @@
       <div class="eyebrow">A frontier survival story</div>
       <h1>WAYFARER</h1>
       <p class="subtitle">A cold world. An endless frontier.</p>
-      <p class="menu-copy">A survey mission. A vanished crew. A frozen world beneath an endless sky. Gather strange plants and minerals, watch the quiet wildlife, and rebuild your ship to leave the snow behind.</p>
+      <p class="menu-copy">A survey mission. A vanished crew. A frozen world beneath an endless sky. Explore mineral-lined caves, gather strange plants, watch the wandering wildlife, and rebuild your ship to leave the snow behind.</p>
       <div class="button-row">
         <button id="new-game" class="action">Create new universe</button>
         <button id="continue-game" class="action secondary">Continue</button>
@@ -283,6 +283,7 @@
         <button id="touch-game-toggle" class="hud-touch-toggle hidden" type="button">Touch controls: On</button>
       </div>
       <div class="vitals panel">
+        <div class="vital"><label>VITALS</label><div class="meter" id="health-meter"><span></span></div><b id="health-value">100</b></div>
         <div class="vital"><label>LIFE SUPPORT</label><div class="meter" id="life-meter"><span></span></div><b id="life-value">100</b></div>
         <div class="vital"><label>JETPACK</label><div class="meter" id="jet-meter"><span></span></div><b id="jet-value">100</b></div>
         <div class="vital"><label>HAZARD SEAL</label><div class="meter" id="hazard-meter"><span></span></div><b id="hazard-value">100</b></div>
@@ -305,7 +306,7 @@
   <div id="hotbar" class="panel hidden" aria-label="Hotbar"></div>
   <div id="crosshair" class="hidden"></div>
   <div id="prompt" class="hidden"></div>
-  <div id="help" class="hidden">WASD MOVE · SHIFT SPRINT · MOUSE LOOK · SPACE JETPACK · CLICK MINE / HUNT · E INTERACT · I PACK · ESC SAVES</div>
+  <div id="help" class="hidden">WASD MOVE · SHIFT SPRINT · MOUSE LOOK · SPACE JETPACK · AVOID HARD FALLS · CLICK MINE / HUNT · E INTERACT · I PACK · ESC SAVES</div>
   <div id="touch-controls" class="touch-controls hidden" aria-label="Touchscreen game controls">
     <div id="look-pad" aria-label="Drag to look"><span id="look-hint">DRAG TO LOOK</span></div>
     <div id="joystick" aria-label="Move joystick"><div id="joystick-knob"></div></div>
@@ -326,8 +327,8 @@
   <section id="death-screen" class="screen hidden">
     <div class="modal-card panel">
       <div class="eyebrow">Signal lost</div>
-      <h2>Suit systems offline</h2>
-      <p>Your field recorder preserved several recovery points. Choose a save to return to.</p>
+      <h2>Vital signs lost</h2>
+      <p>Your suit failed or a hard fall proved fatal. Your field recorder preserved recovery points; choose one to return to.</p>
       <div id="death-saves" class="save-list"></div>
       <button id="death-menu" class="action secondary">Return to title</button>
     </div>
@@ -480,7 +481,9 @@
     const carbonPlantMaterial = new THREE.MeshStandardMaterial({ color: 0x718c9c, emissive: 0x172b37, emissiveIntensity: .35, roughness: .8 });
     const faunaCoatMaterials = [
       new THREE.MeshStandardMaterial({ color: 0xb9cbd0, roughness: .92 }),
-      new THREE.MeshStandardMaterial({ color: 0x9eb7c0, roughness: .92 })
+      new THREE.MeshStandardMaterial({ color: 0x9eb7c0, roughness: .92 }),
+      new THREE.MeshStandardMaterial({ color: 0xcbb7d5, roughness: .92 }),
+      new THREE.MeshStandardMaterial({ color: 0xc9a982, roughness: .92 })
     ];
     const faunaDarkMaterial = new THREE.MeshStandardMaterial({ color: 0x344653, roughness: .85 });
     const faunaEyeMaterial = new THREE.MeshBasicMaterial({ color: 0x172b32 });
@@ -531,7 +534,8 @@
     resourcePoints.forEach(([x, y, z, type]) => addResource(x, y, z, type));
 
     const terrainMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .96 });
-    const terrainHeight = (x, z) => -.8 + Math.sin(x * .055) * 1.3 + Math.cos(z * .047) * .9 + Math.sin((x + z) * .025) * 1.6;
+    const caveMaterial = new THREE.MeshStandardMaterial({ color: 0x344354, roughness: 1, side: THREE.DoubleSide });
+    const terrainBaseHeight = (x, z) => -.8 + Math.sin(x * .055) * 1.3 + Math.cos(z * .047) * .9 + Math.sin((x + z) * .025) * 1.6;
     function seededRandom(cx, cz) {
       let seed = (Math.imul(cx, 73856093) ^ Math.imul(cz, 19349663)) >>> 0;
       return () => {
@@ -539,11 +543,42 @@
         return seed / 4294967296;
       };
     }
+    const caveLayouts = new Map();
+    function getCaveLayout(cx, cz) {
+      const id = `${cx},${cz}`;
+      if (caveLayouts.has(id)) return caveLayouts.get(id);
+      const random = seededRandom(cx + 2903, cz - 1741);
+      const layout = random() < .72 ? {
+        alongX: random() > .5,
+        offset: 9 + random() * 30,
+        bend: (random() - .5) * 8,
+        phase: random() * Math.PI * 2
+      } : null;
+      caveLayouts.set(id, layout);
+      return layout;
+    }
+    function caveCenter(layout, along) {
+      return layout.offset + layout.bend * Math.sin(along / chunkSize * Math.PI + layout.phase);
+    }
+    function caveDistance(x, z, layout) {
+      const localX = x - Math.floor(x / chunkSize) * chunkSize;
+      const localZ = z - Math.floor(z / chunkSize) * chunkSize;
+      const along = layout.alongX ? localX : localZ;
+      const across = layout.alongX ? localZ : localX;
+      return Math.abs(across - caveCenter(layout, along));
+    }
+    function terrainHeight(x, z) {
+      const layout = getCaveLayout(Math.floor(x / chunkSize), Math.floor(z / chunkSize));
+      if (!layout) return terrainBaseHeight(x, z);
+      const distance = caveDistance(x, z, layout);
+      const cut = 3.6 * (1 - THREE.MathUtils.smoothstep(distance, 2.8, 4.4));
+      return terrainBaseHeight(x, z) - cut;
+    }
     function createAnimal(owner, cx, cz, index, x, z, random) {
       const id = `fauna-${cx}-${cz}-${index}`;
       const animal = new THREE.Group();
       animal.name = id;
-      const coat = faunaCoatMaterials[random() > .5 ? 0 : 1];
+      const coat = faunaCoatMaterials[Math.floor(random() * faunaCoatMaterials.length)];
       const dark = faunaDarkMaterial;
       const body = new THREE.Mesh(new THREE.SphereGeometry(.55, 12, 9), coat);
       body.scale.set(1.25, .75, .72);
@@ -571,7 +606,11 @@
       owner.add(animal);
       const target = body;
       target.userData.animalId = id;
-      const entry = { id, group: animal, target, homeY: animal.position.y };
+      const entry = {
+        id, group: animal, target, homeY: animal.position.y, cx, cz,
+        random, wanderTime: random() * 2,
+        destinationX: x, destinationZ: z
+      };
       animals.push(entry);
       animalMeshes.push(target);
       worldObjects.push({ type: "animal", position: animal.position, radius: 5, mesh: animal });
@@ -586,8 +625,10 @@
       const positions = [];
       const colors = [];
       const indices = [];
-      const snow = new THREE.Color(0xe4edf0);
-      const blueIce = new THREE.Color(0xa6c0cd);
+      const snow = new THREE.Color(0xe8edf0);
+      const blueIce = new THREE.Color(0x9fc3d1);
+      const violetIce = new THREE.Color(0xb7a9c7);
+      const roseIce = new THREE.Color(0xd0a995);
       for (let row = 0; row <= segments; row++) {
         for (let column = 0; column <= segments; column++) {
           const x = column / segments * chunkSize;
@@ -595,7 +636,10 @@
           const height = terrainHeight(cx * chunkSize + x, cz * chunkSize + z);
           positions.push(x, height, z);
           const patch = Math.sin((cx * chunkSize + x) * .19) * Math.cos((cz * chunkSize + z) * .16);
-          const color = snow.clone().lerp(blueIce, THREE.MathUtils.clamp((patch + .55) * .28, .04, .42));
+          const color = snow.clone().lerp(blueIce, THREE.MathUtils.clamp((patch + .5) * .42, .03, .48));
+          const mineralTint = Math.sin((cx * chunkSize + x) * .073 + (cz * chunkSize + z) * .11);
+          if (mineralTint > .48) color.lerp(violetIce, (mineralTint - .48) * .42);
+          else if (mineralTint < -.56) color.lerp(roseIce, (-mineralTint - .56) * .36);
           colors.push(color.r, color.g, color.b);
         }
       }
@@ -617,6 +661,54 @@
       owner.add(groundTile);
 
       const random = seededRandom(cx, cz);
+      const cave = getCaveLayout(cx, cz);
+      if (cave) {
+        const cavePositions = [];
+        const caveIndices = [];
+        const lengthSegments = 24;
+        const archSegments = 12;
+        for (let step = 0; step <= lengthSegments; step++) {
+          const along = 2 + step / lengthSegments * (chunkSize - 4);
+          const across = caveCenter(cave, along);
+          for (let arch = 0; arch <= archSegments; arch++) {
+            const angle = arch / archSegments * Math.PI;
+            const side = Math.cos(angle) * 3.3;
+            const height = Math.sin(angle) * 3.15;
+            const localX = cave.alongX ? along : across + side;
+            const localZ = cave.alongX ? across + side : along;
+            const worldX = cx * chunkSize + localX;
+            const worldZ = cz * chunkSize + localZ;
+            const floor = terrainBaseHeight(worldX, worldZ) - 3.55;
+            cavePositions.push(worldX, floor + height, worldZ);
+          }
+        }
+        for (let step = 0; step < lengthSegments; step++) {
+          for (let arch = 0; arch < archSegments; arch++) {
+            const a = step * (archSegments + 1) + arch;
+            const b = a + archSegments + 1;
+            caveIndices.push(a, b, a + 1, b, b + 1, a + 1);
+          }
+        }
+        const caveGeometry = new THREE.BufferGeometry();
+        caveGeometry.setAttribute("position", new THREE.Float32BufferAttribute(cavePositions, 3));
+        caveGeometry.setIndex(caveIndices);
+        caveGeometry.computeVertexNormals();
+        const caveRoof = new THREE.Mesh(caveGeometry, caveMaterial);
+        caveRoof.receiveShadow = true;
+        owner.add(caveRoof);
+        const caveLight = new THREE.PointLight(0x74ddeb, 1.2, 13);
+        const lightAlong = chunkSize * .5;
+        const lightAcross = caveCenter(cave, lightAlong);
+        caveLight.position.set(
+          cx * chunkSize + (cave.alongX ? lightAlong : lightAcross),
+          terrainBaseHeight(
+            cx * chunkSize + (cave.alongX ? lightAlong : lightAcross),
+            cz * chunkSize + (cave.alongX ? lightAcross : lightAlong)
+          ) - 1.5,
+          cz * chunkSize + (cave.alongX ? lightAcross : lightAlong)
+        );
+        owner.add(caveLight);
+      }
       for (let i = 0; i < 18; i++) {
         const x = cx * chunkSize + 2 + random() * (chunkSize - 4);
         const z = cz * chunkSize + 2 + random() * (chunkSize - 4);
@@ -641,6 +733,15 @@
         const z = cz * chunkSize + 3 + random() * (chunkSize - 6);
         if (Math.hypot(x, z + 2) < 25) continue;
         addResource(x, terrainHeight(x, z) + .5, z, random() > .55 ? "crystal" : "ferrite", owner, `mineral-${cx}-${cz}-${i}`);
+      }
+      if (cave) {
+        for (let i = 0; i < 3; i++) {
+          const along = 7 + random() * (chunkSize - 14);
+          const across = caveCenter(cave, along) + (random() - .5) * 3.2;
+          const x = cx * chunkSize + (cave.alongX ? along : across);
+          const z = cz * chunkSize + (cave.alongX ? across : along);
+          addResource(x, terrainHeight(x, z) + .35, z, random() > .55 ? "crystal" : "ferrite", owner, `cave-ore-${cx}-${cz}-${i}`);
+        }
       }
       for (let i = 0; i < 2; i++) {
         const x = cx * chunkSize + 5 + random() * (chunkSize - 10);
@@ -680,6 +781,7 @@
           animals.splice(index, 1);
         }
         terrainChunks.delete(id);
+        caveLayouts.delete(id);
       }
     }
     const snowGeometry = new THREE.BufferGeometry();
@@ -712,7 +814,7 @@
     const state = {
       active: false, intro: false, dead: false, pointerLocked: false,
       x: 0, z: 7, yaw: Math.PI, pitch: -.04, velocityY: 0, onGround: true,
-      life: 100, jet: 100, hazard: 100, laser: 100,
+      health: 100, life: 100, jet: 100, hazard: 100, laser: 100,
       touchX: 0, touchY: 0,
       ferrite: 0, crystal: 0, carbon: 0, oxygen: 0, biomass: 0,
       selectedHotbar: 0, repairs: { hull: false, engine: false, nav: false },
@@ -801,7 +903,7 @@
     }
     function snapshot() {
       return {
-        x: state.x, z: state.z, life: state.life, jet: state.jet, hazard: state.hazard, laser: state.laser,
+        x: state.x, z: state.z, health: state.health, life: state.life, jet: state.jet, hazard: state.hazard, laser: state.laser,
         ferrite: state.ferrite, crystal: state.crystal, carbon: state.carbon, oxygen: state.oxygen,
         biomass: state.biomass, repairs: { ...state.repairs },
         resources: resources.filter(resource => resource.chunkId === null).map(resource => resource.amount),
@@ -833,6 +935,7 @@
       const data = save.data;
       state.x = Number.isFinite(data.x) ? data.x : 0;
       state.z = Number.isFinite(data.z) ? data.z : 7;
+      state.health = Number.isFinite(data.health) ? data.health : 100;
       state.life = Number.isFinite(data.life) ? data.life : 100;
       state.jet = Number.isFinite(data.jet) ? data.jet : 100;
       state.hazard = Number.isFinite(data.hazard) ? data.hazard : 100;
@@ -1086,7 +1189,7 @@
       document.exitPointerLock?.();
     }
     function updateHud() {
-      setVitals({ life: state.life, jet: state.jet, hazard: state.hazard, laser: state.laser });
+      setVitals({ health: state.health, life: state.life, jet: state.jet, hazard: state.hazard, laser: state.laser });
       document.querySelector("#inventory").textContent = `Fe ${state.ferrite} · ION ${state.crystal} · C ${state.carbon} · O₂ ${state.oxygen} · BIO ${state.biomass}`;
       renderHotbar();
       document.querySelector("#coordinates").textContent = `BORG · ${Math.abs(Math.round(state.x * 10))}.${Math.round(Math.abs(state.x * 100) % 100)} / ${Math.abs(Math.round(state.z * 10))}.${Math.round(Math.abs(state.z * 100) % 100)}`;
@@ -1104,6 +1207,72 @@
     }
     function isNear(position, distance) {
       return Math.hypot(state.x - position.x, state.z - position.z) <= distance;
+    }
+    function resolvePlayerPosition(x, z) {
+      const colliders = [{ x: shipPosition.x, z: shipPosition.z, radius: 4.3 }];
+      for (const animal of animals) {
+        if (animal.group.visible) colliders.push({ x: animal.group.position.x, z: animal.group.position.z, radius: .95 });
+      }
+      for (let pass = 0; pass < 2; pass++) {
+        for (const collider of colliders) {
+          const dx = x - collider.x;
+          const dz = z - collider.z;
+          const distance = Math.hypot(dx, dz);
+          if (distance >= collider.radius) continue;
+          const angle = distance > .001 ? Math.atan2(dz, dx) : 0;
+          x = collider.x + Math.cos(angle) * collider.radius;
+          z = collider.z + Math.sin(angle) * collider.radius;
+        }
+      }
+      return { x, z };
+    }
+    function chooseAnimalDestination(animal) {
+      const random = animal.random;
+      const minX = animal.cx * chunkSize + 4;
+      const minZ = animal.cz * chunkSize + 4;
+      animal.destinationX = minX + random() * (chunkSize - 8);
+      animal.destinationZ = minZ + random() * (chunkSize - 8);
+      if (Math.hypot(animal.destinationX - shipPosition.x, animal.destinationZ - shipPosition.z) < 6) {
+        animal.destinationX = minX + random() * (chunkSize - 8);
+        animal.destinationZ = minZ + random() * (chunkSize - 8);
+      }
+      animal.wanderTime = 2 + random() * 4;
+    }
+    function updateAnimals(dt) {
+      for (const animal of animals) {
+        if (!animal.group.visible) continue;
+        animal.wanderTime -= dt;
+        if (animal.wanderTime <= 0) chooseAnimalDestination(animal);
+        let dx = animal.destinationX - animal.group.position.x;
+        let dz = animal.destinationZ - animal.group.position.z;
+        const playerDistance = Math.hypot(animal.group.position.x - state.x, animal.group.position.z - state.z);
+        if (playerDistance < 3.2) {
+          dx = animal.group.position.x - state.x;
+          dz = animal.group.position.z - state.z;
+        } else if (Math.hypot(dx, dz) < .6) {
+          chooseAnimalDestination(animal);
+          dx = animal.destinationX - animal.group.position.x;
+          dz = animal.destinationZ - animal.group.position.z;
+        }
+        const distance = Math.hypot(dx, dz);
+        if (distance > .01) {
+          const speed = playerDistance < 3.2 ? 3.1 : 1.15;
+          const step = Math.min(distance, speed * dt);
+          const nextX = animal.group.position.x + dx / distance * step;
+          const nextZ = animal.group.position.z + dz / distance * step;
+          const shipDistance = Math.hypot(nextX - shipPosition.x, nextZ - shipPosition.z);
+          const otherAnimal = animals.some(other => other !== animal && other.group.visible &&
+            Math.hypot(nextX - other.group.position.x, nextZ - other.group.position.z) < 1.1);
+          if (shipDistance > 4.8 && !otherAnimal) {
+            animal.group.position.x = nextX;
+            animal.group.position.z = nextZ;
+            animal.group.rotation.y = Math.atan2(dx, dz);
+          } else {
+            animal.wanderTime = 0;
+          }
+        }
+        animal.group.position.y = terrainHeight(animal.group.position.x, animal.group.position.z);
+      }
     }
     function nearestAction() {
       if (!state.active) return null;
@@ -1273,7 +1442,7 @@
     function startNewUniverse() {
       state.x = 0; state.z = 7; state.yaw = Math.PI; state.pitch = -.04; state.velocityY = 0;
       state.onGround = true;
-      state.life = 100; state.jet = 100; state.hazard = 100; state.laser = 100;
+      state.health = 100; state.life = 100; state.jet = 100; state.hazard = 100; state.laser = 100;
       state.ferrite = 0; state.crystal = 0;
       state.carbon = 0; state.oxygen = 0; state.biomass = 0;
       depletedResources.clear();
@@ -1474,9 +1643,14 @@
       if (direction.lengthSq()) direction.normalize();
       const running = keys.has("ShiftLeft") || keys.has("ShiftRight");
       const speed = running ? 8.5 : 5.2;
-      state.x += direction.x * speed * dt;
-      state.z += direction.z * speed * dt;
+      const nextPosition = resolvePlayerPosition(
+        state.x + direction.x * speed * dt,
+        state.z + direction.z * speed * dt
+      );
+      state.x = nextPosition.x;
+      state.z = nextPosition.z;
       updateTerrain(state.x, state.z);
+      updateAnimals(dt);
       const jetting = (keys.has("Space") || keys.has("Spacebar")) && state.jet > 0;
       if (jetting) {
         state.velocityY = 5.5;
@@ -1489,6 +1663,11 @@
       const floorHeight = terrainHeight(state.x, state.z) + 1.8;
       if (!jetting && state.onGround) height = floorHeight;
       if (height <= floorHeight) {
+        if (!state.onGround && state.velocityY < -10) {
+          const damage = Math.min(60, Math.round((Math.abs(state.velocityY) - 10) * 3.5));
+          state.health = Math.max(0, state.health - damage);
+          toast(`Hard landing: ${damage} vital integrity lost.`);
+        }
         height = floorHeight;
         state.velocityY = 0;
         state.onGround = true;
@@ -1498,7 +1677,7 @@
       state.life = Math.max(0, state.life - .16 * dt);
       state.hazard = Math.max(0, state.hazard - .12 * dt);
       state.laser = Math.min(100, state.laser + 2.8 * dt);
-      if (state.life <= 0 || state.hazard <= 0) { showDeathScreen(); return; }
+      if (state.health <= 0 || state.life <= 0 || state.hazard <= 0) { showDeathScreen(); return; }
       camera.rotation.order = "YXZ";
       camera.rotation.set(state.pitch, state.yaw, 0);
       const nearest = nearestAction();
@@ -1523,9 +1702,6 @@
       update(dt, now);
       beaconOrb.scale.setScalar(1 + Math.sin(now * .003) * .13);
       fire.intensity = 2.2 + Math.sin(now * .01) * .7;
-      animals.forEach((animal, index) => {
-        if (animal.group.visible) animal.group.position.y = animal.homeY + Math.sin(now * .0017 + index) * .025;
-      });
       snowCloud.position.set(camera.position.x, terrainHeight(camera.position.x, camera.position.z), camera.position.z);
       const flakes = snowGeometry.attributes.position;
       for (let i = 0; i < flakes.count; i++) {
