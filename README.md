@@ -1,6 +1,6 @@
 # WAYFARER
 
-A small, browser-based 3D survival game on the frozen planet Borg. Explore an endlessly generated, color-varied snowy landscape and long mineral-lined caves, harvest carbon- and oxygen-bearing plants, hunt peaceful wildlife for biomass, maintain your suit, and repair the stranded starship. Wildlife wanders and collides with the player and ship; hard falls damage vital integrity.
+A small, browser-based 3D survival game on the frozen planet Borg. Explore an endlessly generated snowy landscape of towering, regular ice cliffs, mineral-lined caves, and scattered frosted trees. Textured snow and ore bring the terrain to life as day and night pass and clear skies give way to snow and blizzards. Harvest carbon- and oxygen-bearing plants, hunt peaceful wildlife for biomass, maintain your suit, and repair the stranded starship. Wildlife wanders and collides with the player and ship; hard falls damage vital integrity.
 
 ## Run
 

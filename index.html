@@ -85,6 +85,7 @@
     .hud-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
     .brand { font-size: 11px; color: var(--cyan); letter-spacing: .2em; }
     .coordinates { color: #b4c7c3; margin-top: 5px; font: 11px/1.5 ui-monospace, monospace; }
+    .world-conditions { color: var(--cyan); margin-top: 3px; font: 10px/1.5 ui-monospace, monospace; letter-spacing: .08em; }
     .vitals { width: min(270px, 48vw); padding: 13px 15px; }
     .vital { display: grid; grid-template-columns: 90px 1fr 30px; align-items: center; gap: 8px; margin: 7px 0; }
     .vital label { color: #bbccca; font-size: 9px; letter-spacing: .12em; }
@@ -280,6 +281,7 @@
       <div>
         <div class="brand">WAYFARER // FIELD INTERFACE</div>
         <div id="coordinates" class="coordinates">BORG · 00.00 / 00.00</div>
+        <div id="world-conditions" class="world-conditions">00:00 · CLEAR</div>
         <button id="touch-game-toggle" class="hud-touch-toggle hidden" type="button">Touch controls: On</button>
       </div>
       <div class="vitals panel">
@@ -374,16 +376,19 @@
     renderer.toneMappingExposure = 1.15;
     document.querySelector("#world").append(renderer.domElement);
 
-    scene.add(new THREE.HemisphereLight(0xd8efff, 0x465b6c, 2.2));
+    const hemisphereLight = new THREE.HemisphereLight(0xd8efff, 0x465b6c, 2.2);
+    scene.add(hemisphereLight);
     const sunlight = new THREE.DirectionalLight(0xe4f2ff, 3.1);
     sunlight.position.set(-45, 70, 38);
     sunlight.castShadow = true;
     sunlight.shadow.mapSize.set(1024, 1024);
     scene.add(sunlight);
+    scene.add(sunlight.target);
 
+    const skyMaterial = new THREE.MeshBasicMaterial({ color: 0x9fb8ca, side: THREE.BackSide });
     const sky = new THREE.Mesh(
       new THREE.SphereGeometry(360, 32, 24),
-      new THREE.MeshBasicMaterial({ color: 0x9fb8ca, side: THREE.BackSide })
+      skyMaterial
     );
     scene.add(sky);
 
@@ -394,7 +399,11 @@
       starPoints.push(direction.x * 320, direction.y * 320, direction.z * 320);
     }
     starGeometry.setAttribute("position", new THREE.Float32BufferAttribute(starPoints, 3));
-    scene.add(new THREE.Points(starGeometry, new THREE.PointsMaterial({ color: 0xd8f3f2, size: 1.1, sizeAttenuation: false })));
+    const starField = new THREE.Points(starGeometry, new THREE.PointsMaterial({
+      color: 0xd8f3f2, size: 1.1, sizeAttenuation: false, transparent: true, opacity: 0
+    }));
+    starField.material.depthWrite = false;
+    scene.add(starField);
 
     const planet = new THREE.Mesh(
       new THREE.SphereGeometry(17, 40, 32),
@@ -475,8 +484,36 @@
     ship.add(fire);
     worldObjects.push({ type: "ship", position: shipPosition, radius: 5, mesh: ship });
 
-    const rockMaterial = new THREE.MeshStandardMaterial({ color: 0x8194a1, roughness: .95 });
-    const crystalMaterial = new THREE.MeshStandardMaterial({ color: 0x74ddeb, emissive: 0x174c50, emissiveIntensity: 1.1, roughness: .25 });
+    function makePatternTexture(base, colors, count, vertical = false) {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 128;
+      const context = canvas.getContext("2d");
+      context.fillStyle = base;
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      for (let i = 0; i < count; i++) {
+        context.fillStyle = colors[Math.floor(Math.random() * colors.length)];
+        const x = Math.random() * canvas.width;
+        const y = Math.random() * canvas.height;
+        const width = 1 + Math.random() * (vertical ? 3 : 2);
+        const height = 1 + Math.random() * (vertical ? 12 : 2);
+        context.fillRect(x, y, width, height);
+      }
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 8);
+      return texture;
+    }
+    const snowTexture = makePatternTexture("#eef3f5", ["#d9e4e9", "#ffffff", "#e5edf0"], 1800);
+    const rockTexture = makePatternTexture("#c2cdd2", ["#7d9099", "#e4ebed", "#a4b3b9"], 1200);
+    const crystalTexture = makePatternTexture("#b2e8ef", ["#70c8d7", "#efffff", "#8dd8e3"], 420, true);
+    const barkTexture = makePatternTexture("#526a72", ["#293d45", "#83969a", "#3b535a"], 240, true);
+    const needleTexture = makePatternTexture("#476a6e", ["#28464e", "#8da9a7", "#38575e"], 600);
+    const rockMaterial = new THREE.MeshStandardMaterial({ map: rockTexture, roughness: .95 });
+    const crystalMaterial = new THREE.MeshStandardMaterial({ map: crystalTexture, color: 0xffffff, emissive: 0x174c50, emissiveIntensity: 1.1, roughness: .25 });
+    const treeBarkMaterial = new THREE.MeshStandardMaterial({ map: barkTexture, roughness: .94 });
+    const treeNeedleMaterial = new THREE.MeshStandardMaterial({ map: needleTexture, color: 0x9fc3c4, roughness: .86 });
+    const treeSnowMaterial = new THREE.MeshStandardMaterial({ color: 0xe7f3f5, roughness: .9 });
     const oxygenPlantMaterial = new THREE.MeshStandardMaterial({ color: 0x8fd7c2, emissive: 0x17463b, emissiveIntensity: .35, roughness: .8 });
     const carbonPlantMaterial = new THREE.MeshStandardMaterial({ color: 0x718c9c, emissive: 0x172b37, emissiveIntensity: .35, roughness: .8 });
     const faunaCoatMaterials = [
@@ -488,10 +525,10 @@
     const faunaDarkMaterial = new THREE.MeshStandardMaterial({ color: 0x344653, roughness: .85 });
     const faunaEyeMaterial = new THREE.MeshBasicMaterial({ color: 0x172b32 });
     const resourcePoints = [
-      [-5, 1.3, -9, "ferrite"], [8, 1.6, -3, "ferrite"], [-10, 1.1, -2, "ferrite"],
-      [10, 1.25, -13, "ferrite"], [-3, 1.1, 3, "ferrite"], [14, 1.5, 5, "crystal"],
-      [-14, 1.7, -13, "crystal"], [4, 1.2, 13, "crystal"], [18, 1.4, -7, "crystal"],
-      [-19, 1.4, 6, "ferrite"], [24, 1.8, 10, "crystal"], [-23, 1.2, -8, "ferrite"]
+      [-5, -9, "ferrite"], [8, -3, "ferrite"], [-10, -2, "ferrite"],
+      [10, -13, "ferrite"], [-3, 3, "ferrite"], [14, 5, "crystal"],
+      [-14, -13, "crystal"], [4, 13, "crystal"], [18, -7, "crystal"],
+      [-19, 6, "ferrite"], [24, 10, "crystal"], [-23, -8, "ferrite"]
     ];
     function addResource(x, y, z, type, owner = null, id = null) {
       let mesh;
@@ -531,11 +568,14 @@
       worldObjects.push({ type: "resource", resource, position: mesh.position, radius: 1.8, mesh });
       return resource;
     }
-    resourcePoints.forEach(([x, y, z, type]) => addResource(x, y, z, type));
-
-    const terrainMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .96 });
+    const terrainMaterial = new THREE.MeshStandardMaterial({ map: snowTexture, vertexColors: true, roughness: .96 });
     const caveMaterial = new THREE.MeshStandardMaterial({ color: 0x344354, roughness: 1, side: THREE.DoubleSide });
-    const terrainBaseHeight = (x, z) => -.8 + Math.sin(x * .055) * 1.3 + Math.cos(z * .047) * .9 + Math.sin((x + z) * .025) * 1.6;
+    const terrainBaseHeight = (x, z) => {
+      const warpedX = x + Math.sin(z * .034) * 5 + Math.sin(z * .012) * 7;
+      const terraces = Math.floor((Math.sin(warpedX * .085 + Math.sin(z * .045) * .28) + 1) * 1.5);
+      return terraces * 8.5 - .8
+        + Math.sin(x * .055) * 1.3 + Math.cos(z * .047) * .9 + Math.sin((x + z) * .025) * 1.6;
+    };
     function seededRandom(cx, cz) {
       let seed = (Math.imul(cx, 73856093) ^ Math.imul(cz, 19349663)) >>> 0;
       return () => {
@@ -574,6 +614,8 @@
       const cut = 3.6 * (1 - THREE.MathUtils.smoothstep(distance, 2.8, 4.4));
       return terrainBaseHeight(x, z) - cut;
     }
+    ship.position.y = terrainHeight(shipPosition.x, shipPosition.z) + .08;
+    resourcePoints.forEach(([x, z, type]) => addResource(x, terrainHeight(x, z) + .5, z, type));
     function createAnimal(owner, cx, cz, index, x, z, random) {
       const id = `fauna-${cx}-${cz}-${index}`;
       const animal = new THREE.Group();
@@ -616,14 +658,57 @@
       worldObjects.push({ type: "animal", position: animal.position, radius: 5, mesh: animal });
       if (defeatedAnimals.has(id)) animal.visible = false;
     }
+    const treeTrunkGeometry = new THREE.CylinderGeometry(.16, .29, 4.4, 7);
+    const treeTierGeometry = new THREE.ConeGeometry(1, 2.5, 8);
+    const treeSnowGeometry = new THREE.ConeGeometry(.7, 1.9, 8);
+    function createTree(owner, x, z, random) {
+      const tree = new THREE.Group();
+      const trunk = new THREE.Mesh(treeTrunkGeometry, treeBarkMaterial);
+      trunk.position.y = 2.1;
+      tree.add(trunk);
+      const tiers = [
+        [1.3, 1.08, .9], [2.05, .86, .8], [2.75, .64, .72], [3.38, .43, .62]
+      ];
+      const needles = new THREE.InstancedMesh(treeTierGeometry, treeNeedleMaterial, tiers.length);
+      const snowCaps = new THREE.InstancedMesh(treeSnowGeometry, treeSnowMaterial, tiers.length - 1);
+      const transform = new THREE.Object3D();
+      let snowIndex = 0;
+      for (let index = 0; index < tiers.length; index++) {
+        const [height, width, depth] = tiers[index];
+        const rotation = random() * Math.PI;
+        transform.position.set(0, height, 0);
+        transform.rotation.set(0, rotation, 0);
+        transform.scale.set(width, depth, width);
+        transform.updateMatrix();
+        needles.setMatrixAt(index, transform.matrix);
+        if (height > 1.3) {
+          transform.position.y = height + .42;
+          transform.scale.set(width * .72, depth * .68, width * .72);
+          transform.updateMatrix();
+          snowCaps.setMatrixAt(snowIndex++, transform.matrix);
+        }
+      }
+      needles.instanceMatrix.needsUpdate = true;
+      snowCaps.instanceMatrix.needsUpdate = true;
+      tree.add(needles, snowCaps);
+      tree.position.set(x, terrainHeight(x, z), z);
+      tree.rotation.y = random() * Math.PI * 2;
+      const scale = .8 + random() * .55;
+      tree.scale.set(scale, scale, scale);
+      tree.traverse(part => {
+        if (part.isMesh) { part.castShadow = true; part.receiveShadow = true; }
+      });
+      owner.add(tree);
+    }
     function buildChunk(cx, cz) {
       const id = `${cx},${cz}`;
       if (terrainChunks.has(id)) return;
       const owner = new THREE.Group();
       owner.name = `terrain-${id}`;
-      const segments = 18;
+      const segments = 48;
       const positions = [];
       const colors = [];
+      const uvs = [];
       const indices = [];
       const snow = new THREE.Color(0xe8edf0);
       const blueIce = new THREE.Color(0x9fc3d1);
@@ -635,6 +720,7 @@
           const z = row / segments * chunkSize;
           const height = terrainHeight(cx * chunkSize + x, cz * chunkSize + z);
           positions.push(x, height, z);
+          uvs.push((cx * chunkSize + x) / 8, (cz * chunkSize + z) / 8);
           const patch = Math.sin((cx * chunkSize + x) * .19) * Math.cos((cz * chunkSize + z) * .16);
           const color = snow.clone().lerp(blueIce, THREE.MathUtils.clamp((patch + .5) * .42, .03, .48));
           const mineralTint = Math.sin((cx * chunkSize + x) * .073 + (cz * chunkSize + z) * .11);
@@ -653,6 +739,7 @@
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
       geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+      geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
       geometry.setIndex(indices);
       geometry.computeVertexNormals();
       const groundTile = new THREE.Mesh(geometry, terrainMaterial);
@@ -743,6 +830,15 @@
           addResource(x, terrainHeight(x, z) + .35, z, random() > .55 ? "crystal" : "ferrite", owner, `cave-ore-${cx}-${cz}-${i}`);
         }
       }
+      for (let i = 0; i < 18; i++) {
+        const x = cx * chunkSize + 2 + random() * (chunkSize - 4);
+        const z = cz * chunkSize + 2 + random() * (chunkSize - 4);
+        if (Math.hypot(x, z + 2) < 30) continue;
+        if (cave && caveDistance(x, z, cave) < 5) continue;
+        const ground = terrainHeight(x, z);
+        if (Math.abs(terrainHeight(x + 1, z) - ground) > 4.5 || Math.abs(terrainHeight(x, z + 1) - ground) > 4.5) continue;
+        createTree(owner, x, z, random);
+      }
       for (let i = 0; i < 2; i++) {
         const x = cx * chunkSize + 5 + random() * (chunkSize - 10);
         const z = cz * chunkSize + 5 + random() * (chunkSize - 10);
@@ -797,8 +893,97 @@
     snowCloud.frustumCulled = false;
     scene.add(snowCloud);
 
+    const dayLength = 240;
+    const weatherLength = 56;
+    const weatherTypes = [
+      { name: "CLEAR", snowfall: .04, wind: .1, fog: .004 },
+      { name: "SNOWFALL", snowfall: 1.15, wind: .7, fog: .006 },
+      { name: "BLIZZARD", snowfall: 3.2, wind: 2.8, fog: .012 },
+      { name: "OVERCAST", snowfall: .42, wind: .35, fog: .008 }
+    ];
+    const nightSky = new THREE.Color(0x101b2d);
+    const daySky = new THREE.Color(0x9fb8ca);
+    const horizonSky = new THREE.Color(0xc98e82);
+    const weatherSky = new THREE.Color(0x718493);
+    const nightSunlight = new THREE.Color(0x91b6e2);
+    const daySunlight = new THREE.Color(0xfff1dc);
+    const environmentSky = new THREE.Color();
+    let worldTime = 0;
+    let conditionTimer = 0;
+    function updateEnvironment(dt) {
+      worldTime += dt;
+      const dayProgress = (worldTime % dayLength) / dayLength;
+      const sunAngle = dayProgress * Math.PI * 2 - Math.PI / 2;
+      const sunHeight = Math.sin(sunAngle);
+      const daylight = THREE.MathUtils.smoothstep(sunHeight, -.2, .28);
+      const horizon = 1 - THREE.MathUtils.smoothstep(Math.abs(sunHeight), 0, .48);
+      environmentSky.copy(nightSky).lerp(daySky, daylight).lerp(horizonSky, horizon * .72);
+
+      const weatherPosition = worldTime + 10;
+      const weatherCycle = Math.floor(weatherPosition / weatherLength);
+      const weatherPhase = weatherPosition % weatherLength;
+      const weatherIndex = weatherCycle % weatherTypes.length;
+      const previousIndex = (weatherIndex + weatherTypes.length - 1) % weatherTypes.length;
+      const transition = THREE.MathUtils.smoothstep(weatherPhase, 0, 9);
+      const currentWeather = weatherTypes[weatherIndex];
+      const previousWeather = weatherTypes[previousIndex];
+      const snowfall = THREE.MathUtils.lerp(previousWeather.snowfall, currentWeather.snowfall, transition);
+      const wind = THREE.MathUtils.lerp(previousWeather.wind, currentWeather.wind, transition);
+      const fogDensity = THREE.MathUtils.lerp(previousWeather.fog, currentWeather.fog, transition);
+      const weatherBlend = (1 - transition) * .16 + (weatherIndex === 2 ? .28 : weatherIndex === 3 ? .17 : 0);
+      environmentSky.lerp(weatherSky, weatherBlend);
+
+      scene.background.copy(environmentSky);
+      skyMaterial.color.copy(environmentSky);
+      scene.fog.color.copy(environmentSky);
+      scene.fog.density = fogDensity + (1 - daylight) * .001;
+      hemisphereLight.intensity = .55 + daylight * 1.65;
+      sunlight.intensity = .16 + daylight * 2.95;
+      sunlight.color.copy(nightSunlight).lerp(daySunlight, daylight);
+      sunlight.position.set(
+        camera.position.x + Math.cos(sunAngle) * 90,
+        camera.position.y + sunHeight * 90,
+        camera.position.z + 38
+      );
+      sunlight.target.position.copy(camera.position);
+      starField.material.opacity = 1 - daylight;
+      planet.material.emissiveIntensity = .2 + (1 - daylight) * .4;
+      planetCloud.material.opacity = .08 + (1 - daylight) * .12;
+      snowCloud.material.opacity = Math.min(.82, .1 + snowfall * .2);
+      snowCloud.material.size = .06 + snowfall * .025;
+
+      conditionTimer -= dt;
+      if (conditionTimer <= 0) {
+        conditionTimer = .5;
+        const totalMinutes = Math.floor(dayProgress * 24 * 60);
+        const hours = String(Math.floor(totalMinutes / 60)).padStart(2, "0");
+        const minutes = String(totalMinutes % 60).padStart(2, "0");
+        const weatherName = transition < .5 ? previousWeather.name : currentWeather.name;
+        ui.worldConditions.textContent = `${hours}:${minutes} · ${weatherName}`;
+      }
+
+      const flakes = snowGeometry.attributes.position;
+      for (let i = 0; i < flakes.count; i++) {
+        let x = flakes.getX(i) + wind * dt;
+        let y = flakes.getY(i) - (1.1 + snowfall) * dt;
+        let z = flakes.getZ(i) + wind * .35 * dt;
+        if (y < 0) {
+          y = 22;
+          x = (Math.random() - .5) * 58;
+          z = (Math.random() - .5) * 58;
+        }
+        if (x > 29) x -= 58;
+        else if (x < -29) x += 58;
+        if (z > 29) z -= 58;
+        else if (z < -29) z += 58;
+        flakes.setXYZ(i, x, y, z);
+      }
+      flakes.needsUpdate = true;
+    }
+
     const beacon = new THREE.Group();
     beacon.position.set(0, 0, -3.2);
+    beacon.position.y = terrainHeight(beacon.position.x, beacon.position.z);
     const beaconLight = new THREE.PointLight(0x8beaff, 2, 18);
     beaconLight.position.y = 2.8;
     beacon.add(beaconLight);
@@ -839,7 +1024,7 @@
       death: document.querySelector("#death-screen"), deathSaves: document.querySelector("#death-saves"),
       saveScreen: document.querySelector("#save-screen"), saveList: document.querySelector("#save-list"),
       packScreen: document.querySelector("#pack-screen"), hotbar: document.querySelector("#hotbar"),
-      toast: document.querySelector("#toast")
+      toast: document.querySelector("#toast"), worldConditions: document.querySelector("#world-conditions")
     };
 
     function formatDate(value) {
@@ -1699,17 +1884,11 @@
       requestAnimationFrame(animate);
       const dt = Math.min((now - lastFrame) / 1000, .05);
       lastFrame = now;
+      updateEnvironment(dt);
       update(dt, now);
       beaconOrb.scale.setScalar(1 + Math.sin(now * .003) * .13);
       fire.intensity = 2.2 + Math.sin(now * .01) * .7;
       snowCloud.position.set(camera.position.x, terrainHeight(camera.position.x, camera.position.z), camera.position.z);
-      const flakes = snowGeometry.attributes.position;
-      for (let i = 0; i < flakes.count; i++) {
-        let y = flakes.getY(i) - dt * 1.8;
-        if (y < 0) y = 22;
-        flakes.setY(i, y);
-      }
-      flakes.needsUpdate = true;
       if (!state.active) {
         camera.position.x += (Math.sin(now * .00012) * 8 - camera.position.x) * .002;
         camera.position.z += (-3 - camera.position.z) * .002;
